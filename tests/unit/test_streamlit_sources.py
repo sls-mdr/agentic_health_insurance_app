@@ -35,10 +35,20 @@ def test_rag_view_shows_variants():
     trace = RagTrace(original_question="Was ist das?",
                      standalone_question="Was ist Pflegeberatung?",
                      variants=["a", "b", "c"], step_back=None,
-                     hits_per_query={"a": [HitView(number=1, title="T", section="S", score=.7)]},
+                     hits_per_query={"a": [HitView(number=1, title="T", section="S", score=.7),
+                                           HitView(number=None, title="U", section="S",
+                                                   score=.4)]},
                      fused=[HitView(number=1, title="T", section="S", score=.7)],
                      grade_sufficient=True, grade_reason="ok")
     at = AppTest.from_function(render_trace_harness, args=(trace,)).run()
     assert not at.exception
     text = " ".join(m.value for m in at.markdown)
     assert "Was ist Pflegeberatung?" in text and "b" in text
+
+
+def test_rag_rows_have_one_type_per_column():
+    from streamlit_ui.views.rag_view import _rows
+
+    rows = _rows([HitView(number=1, title="T", section="S", score=.7),
+                  HitView(number=None, title="U", section="S", score=.4)])
+    assert {type(r["Nr."]) for r in rows} == {str}

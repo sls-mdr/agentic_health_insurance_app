@@ -4,7 +4,7 @@ from rag.models import HitView, RagTrace
 
 
 def _rows(hits: list[HitView]) -> list[dict]:
-    return [{"Nr.": h.number or "–", "Titel": h.title, "Abschnitt": h.section,
+    return [{"Nr.": str(h.number) if h.number else "–", "Titel": h.title, "Abschnitt": h.section,
              "Score": round(h.score, 3)} for h in hits]
 
 

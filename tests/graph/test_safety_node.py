@@ -38,3 +38,15 @@ async def test_classifier_gets_delimited_input(graph_env):
     out = await graph_env.run("Es geht mir gar nicht gut")
     sent = graph_env.fakes[ModelRole.PRIVATE_DATA].calls[0]
     assert "<user_input>" in str(sent[-1].content) and out["answer"] == t("crisis.text")
+
+
+async def test_classifier_gets_previous_assistant_question_as_context(care_env):
+    from domain.care import CareSlots
+
+    care_env.script_collect(CareSlots(care_role="relative", support_need="Waschen"), rag=False)
+    await care_env.run("Meine Mutter braucht Hilfe beim Waschen.")
+    care_env.script_collect(CareSlots(has_care_level=False), rag=False)
+    await care_env.run("Sie hat noch keinen Pflegegrad.")
+    safety_call = care_env.fakes[ModelRole.PRIVATE_DATA].calls[0]
+    assert "<context>" in str(safety_call[-1].content)
+    assert t("care.ask.has_care_level") in str(safety_call[-1].content)

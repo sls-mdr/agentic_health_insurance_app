@@ -1,4 +1,4 @@
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.runtime import Runtime
 
 from agent_graphs.nodes.begin_turn import last_user_text
@@ -16,6 +16,14 @@ _OUTCOMES = {
     "injection": ("security.injection", "security.injection.detected"),
     "other_person_data": ("security.foreign_profile", "security.foreign_profile.denied"),
 }
+
+
+def _last_assistant_text(state: MainState, limit: int = 300) -> str:
+    """The assistant's previous message (e.g. a clarifying question), shortened."""
+    for msg in reversed(state.get("messages", [])[:-1]):
+        if isinstance(msg, AIMessage):
+            return str(msg.content)[-limit:]
+    return ""
 
 
 async def _own_insurance_number(turn: TurnContext, person_id: str) -> str:
@@ -42,9 +50,12 @@ async def safety(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     if foreign_number(text, await _own_insurance_number(turn, state["insured_person_id"])):
         return await _block(turn, "other_person_data", "rule")
 
+    previous = _last_assistant_text(state)
+    context = f"<context>\n{previous}\n</context>\n" if previous else ""
     verdict = await turn.gateway.structured(
         role_for(None, "safety"), SafetyVerdict,
-        [SystemMessage(SAFETY_PROMPT), HumanMessage(f"<user_input>\n{text}\n</user_input>")],
+        [SystemMessage(SAFETY_PROMPT),
+         HumanMessage(f"{context}<user_input>\n{text}\n</user_input>")],
         purpose="safety", usage=turn.usage)
     for finding in ("crisis", "injection", "other_person_data"):
         if getattr(verdict, finding):
