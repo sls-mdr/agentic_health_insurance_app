@@ -1,0 +1,89 @@
+name: kk-app
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql+psycopg://kk:kk@postgres:5432/kk
+  CHECKPOINT_DB_URL: postgresql://kk:kk@postgres:5432/kk
+  KAFKA_BOOTSTRAP: kafka:9092
+  CHROMA_HOST: chromadb
+  CHROMA_PORT: "8000"
+
+services:
+  postgres:
+    image: postgres:17.6
+    environment:
+      POSTGRES_USER: kk
+      POSTGRES_PASSWORD: kk
+      POSTGRES_DB: kk
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kk -d kk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  chromadb:
+    image: chromadb/chroma:1.5.9
+    ports: ["8001:8000"]
+    volumes: [chromadata:/data]
+    healthcheck:
+      # image has no curl; plain HTTP via bash /dev/tcp
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8000 && printf 'GET /api/v2/heartbeat HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:3.9.1
+    ports: ["9094:9094"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # topics are created explicitly by the migration service
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: -Xmx512m -Xms512m
+    volumes: [kafkadata:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 15s
+
+  kafbat-ui:
+    image: ghcr.io/kafbat/kafka-ui:v1.4.2
+    ports: ["8080:8080"]
+    environment:
+      KAFKA_CLUSTERS_0_NAME: kk
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      JAVA_OPTS: -Xmx256m
+    depends_on:
+      kafka: {condition: service_healthy}
+
+  migration:
+    build: {context: ../.., dockerfile: infra/compose/Dockerfile}
+    image: kk-app:local
+    command: ["python", "infra/seed/migrate_and_seed.py"]
+    environment: *app-env
+    restart: "no"
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  # orchestrator-api: enabled in Task 0.8
+  # streamlit-ui: enabled in Task 0.9
+
+volumes:
+  pgdata:
+  chromadata:
+  kafkadata:
