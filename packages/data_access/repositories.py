@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from data_access import models as m
-from domain.models import BenefitItem, InsuredProfile, ProfileSummary
+from domain.models import BenefitItem, DocumentSummary, InsuredProfile, ProfileSummary
 
 
 class ProfileRepository:
@@ -127,3 +127,26 @@ class CallbackRepository:
     async def add(self, row: m.CallbackRequest) -> None:
         self._s.add(row)
         await self._s.flush()
+
+
+class DocumentRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def list_for(self, person_id: str, kind: str | None = None) -> list[DocumentSummary]:
+        stmt = select(m.Document).where(m.Document.person_id == person_id)
+        if kind:
+            stmt = stmt.where(m.Document.kind == kind)
+        rows = (await self._s.scalars(stmt.order_by(m.Document.created_at, m.Document.id))).all()
+        return [DocumentSummary(id=r.id, kind=r.kind, title=r.title, created_at=r.created_at,
+                                source=r.source) for r in rows]
+
+    async def get(self, person_id: str, document_id: str) -> m.Document | None:
+        """Only the person's own documents are visible."""
+        return await self._s.scalar(select(m.Document).where(
+            m.Document.id == document_id, m.Document.person_id == person_id))
+
+    async def add(self, row: m.Document) -> str:
+        self._s.add(row)
+        await self._s.flush()
+        return row.id

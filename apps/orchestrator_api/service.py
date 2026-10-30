@@ -10,8 +10,10 @@ from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
 from agent_graphs.runtime import GraphDeps, TurnContext
-from data_access import ConversationRepository, ProfileRepository
-from data_access.models import Message
+from data_access import ConversationRepository, DocumentRepository, ProfileRepository
+from data_access.models import Document, Message
+from domain import DocumentSummary
+from domain.documents import UnreadableDocument, extract_text
 from domain.texts import t
 from event_contracts import EventContext, emit
 from orchestrator_api.contracts import (
@@ -26,7 +28,9 @@ from orchestrator_api.contracts import (
     StepLine,
     Usage,
 )
+from security.input_validation import validate_upload
 from security.rate_limit import RateLimiter
+from security.safety_rules import detect_injection
 
 logger = structlog.get_logger(__name__)
 
@@ -73,6 +77,13 @@ class RateLimited(Exception):
     pass
 
 
+class UploadRejected(Exception):
+    def __init__(self, status: int, code: str) -> None:
+        super().__init__(code)
+        self.status = status
+        self.code = code
+
+
 class ChatService:
     def __init__(self, graph: Any, deps: GraphDeps, session_factory: Any,
                  today: Callable[[], date] = date.today,
@@ -107,6 +118,48 @@ class ChatService:
             return None
         return SessionInfo(session_id=row.session_id, conversation_id=row.conversation_id,
                            insured_person_id=row.insured_person_id)
+
+    async def list_documents(self, session_id: str) -> list[DocumentSummary]:
+        info = await self.get_session(session_id)
+        if info is None:
+            raise NotFound(session_id)
+        async with self._session_factory() as s:
+            return await DocumentRepository(s).list_for(info.insured_person_id)
+
+    async def upload_document(self, session_id: str, insured_person_id: str, filename: str,
+                              content_type: str, data: bytes) -> DocumentSummary:
+        """Validate, extract, screen and store an uploaded notice (Spec 4.8, design 6.1)."""
+        info = await self.authorize(session_id, insured_person_id)
+        ctx = EventContext(correlation_id=uuid4().hex, conversation_id=info.conversation_id,
+                           insured_person_id=info.insured_person_id)
+        problem = validate_upload(filename, content_type, len(data))
+        if problem is not None:
+            await emit(ctx, self._deps.publisher, "input.validation.failed",
+                       {"code": problem.code, "kind": "upload"}, actor_type="system",
+                       data_classification="internal", error_code=problem.code)
+            raise UploadRejected(400, problem.code)
+        try:
+            text = extract_text(filename, data)
+        except UnreadableDocument:
+            raise UploadRejected(422, "unreadable") from None
+        if detect_injection(text):
+            await emit(ctx, self._deps.publisher, "security.injection.detected",
+                       {"source": "upload"}, actor_type="system",
+                       data_classification="internal")
+            raise UploadRejected(422, "suspicious_content")
+        doc_id = f"U-{uuid4().hex[:10]}"
+        async with self._session_factory() as s:
+            await DocumentRepository(s).add(Document(
+                id=doc_id, person_id=info.insured_person_id, kind="notice",
+                title=filename[:120], content_text=text, source="upload",
+                metadata_={"content_type": content_type, "bytes": len(data)}))
+            await s.commit()
+            summary = next(d for d in await DocumentRepository(s).list_for(
+                info.insured_person_id) if d.id == doc_id)
+        await emit(ctx, self._deps.publisher, "document.uploaded",
+                   {"document_id": doc_id, "chars": len(text)}, actor_type="customer",
+                   data_classification="sensitive")
+        return summary
 
     async def authorize(self, session_id: str, insured_person_id: str) -> SessionInfo:
         """Runs before any graph work: 404 unknown session, 403 foreign profile, 429."""

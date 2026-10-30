@@ -4,7 +4,7 @@ from collections.abc import Iterator
 import httpx
 from pydantic import TypeAdapter
 
-from domain import ProfileSummary
+from domain import DocumentSummary, ProfileSummary
 from domain.texts import t
 from orchestrator_api.contracts import (
     ChatRequest,
@@ -35,6 +35,26 @@ class ApiClient:
         r = self._client.post("/sessions", json={"insured_person_id": person_id})
         r.raise_for_status()
         return SessionInfo.model_validate(r.json())
+
+    def list_documents(self, session_id: str) -> list[DocumentSummary]:
+        r = self._client.get(f"/sessions/{session_id}/documents")
+        r.raise_for_status()
+        return [DocumentSummary.model_validate(d) for d in r.json()]
+
+    def upload_document(self, session_id: str, person_id: str, filename: str, data: bytes,
+                        content_type: str) -> DocumentSummary | str:
+        """Returns the stored document or an error code (e.g. "unreadable")."""
+        r = self._client.post("/documents",
+                              data={"session_id": session_id, "insured_person_id": person_id},
+                              files={"file": (filename, data, content_type)})
+        if r.status_code == 200:
+            return DocumentSummary.model_validate(r.json())
+        try:
+            body = r.json()
+        except ValueError:
+            body = {}
+        detail = body.get("detail") if isinstance(body.get("detail"), dict) else body
+        return str(detail.get("code") or f"http_{r.status_code}")
 
     def stream_chat(self, req: ChatRequest) -> Iterator[StreamLine]:
         yield from self._stream("/chat", req.model_dump())

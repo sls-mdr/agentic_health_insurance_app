@@ -30,7 +30,38 @@ def _select_profile(client) -> str:
         st.session_state["person"] = person
         st.session_state["session"] = client.create_session(person)
         st.session_state["history"] = []
+        st.session_state["document_id"] = None
     return person
+
+
+UPLOAD_ERRORS = {"wrong_type": "validation.wrong_type", "too_large": "validation.too_large",
+                 "unreadable": "notice.unreadable", "suspicious_content": "security.injection"}
+
+
+def _select_document(client, person: str) -> str | None:
+    """Sidebar: choose one of the person's notices or upload a PDF/text file."""
+    session = st.session_state["session"]
+    st.sidebar.divider()
+    upload = st.sidebar.file_uploader("Bescheid hochladen (PDF oder Text, max. 5 MB)",
+                                      type=["pdf", "txt"], key=f"upload-{session.session_id}")
+    if upload is not None and st.session_state.get("uploaded") != upload.file_id:
+        st.session_state["uploaded"] = upload.file_id
+        result = client.upload_document(session.session_id, person, upload.name,
+                                        upload.getvalue(), upload.type or "")
+        if isinstance(result, str):
+            st.sidebar.error(t(UPLOAD_ERRORS.get(result, "errors.internal")))
+        else:
+            st.session_state["document_id"] = result.id
+    docs = client.list_documents(session.session_id)
+    options = [None, *[d.id for d in docs]]
+    titles = {d.id: d.title for d in docs}
+    current = st.session_state.get("document_id")
+    choice = st.sidebar.selectbox(
+        "Bescheid auswählen", options,
+        index=options.index(current) if current in options else 0,
+        format_func=lambda d: "– kein Bescheid –" if d is None else titles.get(d, d))
+    st.session_state["document_id"] = choice
+    return choice
 
 
 def _consume(lines) -> ChatResponse | None:
@@ -78,6 +109,7 @@ def main() -> None:
     st.title("KK-Assistent")
     client = get_client()
     person = _select_profile(client)
+    document_id = _select_document(client, person)
     render_history(st.session_state["history"])
     _handle_confirmation(client, person)
 
@@ -86,7 +118,7 @@ def main() -> None:
             st.markdown(prompt)
         final = _consume(client.stream_chat(ChatRequest(
             session_id=st.session_state["session"].session_id,
-            insured_person_id=person, message=prompt)))
+            insured_person_id=person, message=prompt, document_id=document_id)))
         _show_and_store(prompt, final)
 
     st.caption(t("disclaimer.general"))

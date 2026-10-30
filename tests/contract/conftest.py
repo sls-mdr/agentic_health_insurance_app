@@ -113,3 +113,17 @@ def client_rag(settings_stub):
 @pytest.fixture
 def session_p005(client_rag) -> str:
     return client_rag.post("/sessions", json={"insured_person_id": "P005"}).json()["session_id"]
+
+
+NOTICE_TXT = (
+    "FIKTIVER BESCHEID – nur für Schulungszwecke\n"
+    "Absender: Musterkasse Gesundheit (fiktiv)\nBescheiddatum: 01.10.2026\n"
+    "Betreff: Ihr Antrag auf Kostenübernahme für Einlagen\n"
+    "Wir lehnen die Kostenübernahme ab, weil die Verordnung fehlt.\n"
+    "Rechtsbehelfsbelehrung: Gegen diesen Bescheid können Sie innerhalb eines Monats nach "
+    "Bekanntgabe Widerspruch erheben.\n")
+
+
+@pytest.fixture
+def session_p003(client) -> str:
+    return client.post("/sessions", json={"insured_person_id": "P003"}).json()["session_id"]

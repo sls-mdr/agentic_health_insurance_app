@@ -5,11 +5,12 @@ from data_access.repositories import (
     ContactPointRepository,
     ConversationRepository,
     ConversationRow,
+    DocumentRepository,
     ProfileRepository,
 )
 
 __all__ = [
     "BenefitRepository", "CallbackRepository", "ContactPointRepository",
-    "ConversationRepository", "ConversationRow", "ProfileRepository",
+    "ConversationRepository", "ConversationRow", "DocumentRepository", "ProfileRepository",
     "make_engine", "make_session_factory",
 ]

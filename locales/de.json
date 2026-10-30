@@ -70,5 +70,8 @@
     "next_steps_heading": "Nächste Schritte",
     "callback_summary": "Rückruf zur Pflegeberatung durch {name}",
     "callback_done": "Ihr Rückruf ist angefragt. {name} meldet sich bei Ihnen."
+  },
+  "notice": {
+    "unreadable": "Diese Datei kann ich nicht lesen. Bitte laden Sie eine PDF-Datei mit Text oder eine Textdatei hoch. Gescannte Bilder ohne Text kann ich nicht auswerten."
   }
 }
