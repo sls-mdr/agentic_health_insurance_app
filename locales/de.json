@@ -1,0 +1,17 @@
+{
+  "fallback": {
+    "later_phase": "Dabei kann ich noch nicht helfen. Ich kann Ihnen Ihre Leistungen zeigen, einen Bescheid erklären oder Sie zur Pflege beraten.",
+    "unclear": "Das habe ich nicht verstanden. Sie können mich zu Ihren Leistungen, zu einem Bescheid oder zur Pflege fragen."
+  },
+  "validation": {
+    "empty": "Bitte schreiben Sie eine Nachricht.",
+    "too_long": "Ihre Nachricht ist zu lang. Bitte kürzen Sie sie auf höchstens 2.000 Zeichen."
+  },
+  "errors": {
+    "model_unavailable": "Ich kann Ihre Anfrage gerade nicht bearbeiten. Bitte versuchen Sie es in einigen Minuten noch einmal.",
+    "internal": "Etwas ist schiefgelaufen. Bitte versuchen Sie es noch einmal."
+  },
+  "disclaimer": {
+    "general": "Alle Daten sind fiktiv. Diese App stellt keine Diagnosen, gibt keine individuelle Behandlungsempfehlung und keine Rechtsberatung."
+  }
+}

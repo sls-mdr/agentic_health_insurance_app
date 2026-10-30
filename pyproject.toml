@@ -68,6 +68,7 @@ addopts = "-m 'unit or graph or contract'"
 
 [dependency-groups]
 dev = [
+    "aiosqlite==0.22.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.4.1",
     "ruff==0.17.3",

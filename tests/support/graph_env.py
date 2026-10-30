@@ -1,0 +1,91 @@
+"""Shared builder for graph and API tests: scripted models, in-memory events,
+SQLite seeded with the real dataset, and an in-memory checkpointer."""
+
+from datetime import date
+from typing import Any
+from uuid import uuid4
+
+from langchain_core.messages import HumanMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
+
+from agent_graphs.main_graph import build_main_graph
+from agent_graphs.runtime import GraphDeps, TurnContext
+from agent_graphs.tools import build_tool_registry
+from app_settings import Settings
+from data_access.models import Base
+from event_contracts import EventContext, EventEnvelope, InMemoryEventPublisher
+from infra.seed.dataset import build_dataset, load_dataset
+from model_gateway import ModelGateway, ModelRegistry, ModelRole, ModelSpec
+from tests.fakes import FakeChatModel
+
+TODAY = date(2026, 10, 30)
+
+
+class GraphEnv:
+    def __init__(self, settings: Settings, session_factory: async_sessionmaker, engine) -> None:
+        self.settings = settings
+        self.engine = engine
+        self.session_factory = session_factory
+        self.publisher = InMemoryEventPublisher()
+        self.fakes: dict[ModelRole, FakeChatModel] = {}
+        self.gateway = ModelGateway(ModelRegistry(settings), self._factory)
+        self.deps = GraphDeps(gateway=self.gateway, tools=build_tool_registry(),
+                              publisher=self.publisher, session_factory=session_factory,
+                              store=None, settings=settings)
+        self.checkpointer = InMemorySaver()
+        self.graph = build_main_graph(self.deps, self.checkpointer)
+        self.last_turn: TurnContext | None = None
+
+    @classmethod
+    async def create(cls, settings: Settings) -> "GraphEnv":
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool,
+                                     connect_args={"check_same_thread": False})
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            await load_dataset(session, build_dataset())
+            await session.commit()
+        return cls(settings, factory, engine)
+
+    def _factory(self, spec: ModelSpec) -> FakeChatModel:
+        if spec.role not in self.fakes:
+            self.fakes[spec.role] = FakeChatModel([])
+        return self.fakes[spec.role]
+
+    def script(self, role: ModelRole, outputs: list[Any]) -> None:
+        self.fakes[role] = FakeChatModel(outputs)
+
+    def new_turn(self, person: str, conversation_id: str) -> TurnContext:
+        events = EventContext(correlation_id=uuid4().hex, conversation_id=conversation_id,
+                              insured_person_id=person)
+        self.last_turn = TurnContext(events=events, usage=[], today=TODAY, deps=self.deps)
+        return self.last_turn
+
+    async def run(self, text: str, *, person: str = "P001",
+                  conversation_id: str = "conv-1", **extra: Any) -> dict:
+        turn = self.new_turn(person, conversation_id)
+        config = {"configurable": {"thread_id": conversation_id}}
+        state_in = {"messages": [HumanMessage(text)], "insured_person_id": person,
+                    "conversation_id": conversation_id, **extra}
+        await self.graph.ainvoke(state_in, config=config, context=turn)
+        return (await self.graph.aget_state(config)).values
+
+    def events(self) -> list[EventEnvelope]:
+        return list(self.publisher.events)
+
+    def event_types(self) -> list[str]:
+        return [e.event_type for e in self.publisher.events]
+
+    def causation_is_linear(self) -> bool:
+        ev = self.publisher.events
+        return bool(ev) and ev[0].causation_id is None and all(
+            b.causation_id == a.event_id for a, b in zip(ev, ev[1:]))
+
+    def model_calls(self) -> int:
+        return sum(len(f.calls) for f in self.fakes.values())
+
+    async def close(self) -> None:
+        await self.engine.dispose()
