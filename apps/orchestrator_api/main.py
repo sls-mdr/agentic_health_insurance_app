@@ -6,7 +6,7 @@ from uuid import uuid4
 import structlog
 from fastapi import FastAPI, Request
 
-from orchestrator_api.routes import chat, documents, health, profiles, sessions
+from orchestrator_api.routes import chat, debug, documents, health, profiles, sessions
 from orchestrator_api.state import AppState
 
 logger = structlog.get_logger("orchestrator_api.http")
@@ -44,7 +44,7 @@ def create_app(state_builder: StateBuilder | None = None) -> FastAPI:
                     duration_ms=int((time.monotonic() - started) * 1000))
         response.headers["x-request-id"] = request_id
         return response
-    for module in (health, profiles, sessions, chat, documents):
+    for module in (health, profiles, sessions, chat, documents, debug):
         app.include_router(module.router)
     return app
 

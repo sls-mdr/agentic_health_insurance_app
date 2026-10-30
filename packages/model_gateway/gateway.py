@@ -1,4 +1,5 @@
 import asyncio
+from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Literal, TypeVar
 
@@ -45,14 +46,21 @@ class ModelGateway:
     """The only path to a model. Every call appends one UsageRecord to `usage`."""
 
     def __init__(self, registry: ModelRegistry, factory: ChatFactory,
-                 on_usage: UsageHook | None = None) -> None:
+                 on_usage: UsageHook | None = None, capture: deque | None = None) -> None:
         self.registry = registry
         self._factory = factory
         self._on_usage = on_usage
+        # test-only (Settings.capture_cloud_prompts, local profile): texts sent to cloud roles
+        self.capture = capture
 
     def with_usage_hook(self, on_usage: UsageHook) -> "ModelGateway":
         """A per-turn view of this gateway that reports usage to `on_usage`."""
-        return ModelGateway(self.registry, self._factory, on_usage)
+        return ModelGateway(self.registry, self._factory, on_usage, self.capture)
+
+    def _capture(self, role: ModelRole, purpose: str, messages: list[BaseMessage]) -> None:
+        if self.capture is not None and role != ModelRole.PRIVATE_DATA:
+            self.capture.append({"role": role.value, "purpose": purpose,
+                                 "text": "\n".join(str(m.content) for m in messages)})
 
     async def _record(self, usage: list[UsageRecord], msg: AIMessage, role: ModelRole,
                       model: str, purpose: str) -> None:
@@ -70,6 +78,7 @@ class ModelGateway:
     async def complete(self, role: ModelRole, messages: list[BaseMessage], *, purpose: str,
                        usage: list[UsageRecord]) -> AIMessage:
         spec = self.registry.spec(role)
+        self._capture(role, purpose, messages)
         msg = await self._invoke(self._factory(spec), messages)
         await self._record(usage, msg, role, spec.model_name, purpose)
         return msg
@@ -77,6 +86,7 @@ class ModelGateway:
     async def with_tools(self, role: ModelRole, messages: list[BaseMessage], tools: list[dict],
                          *, purpose: str, usage: list[UsageRecord]) -> AIMessage:
         spec = self.registry.spec(role)
+        self._capture(role, purpose, messages)
         msg = await self._invoke(self._factory(spec).bind_tools(tools), messages)
         await self._record(usage, msg, role, spec.model_name, purpose)
         return msg
@@ -84,6 +94,7 @@ class ModelGateway:
     async def structured(self, role: ModelRole, schema: type[T], messages: list[BaseMessage],
                          *, purpose: str, usage: list[UsageRecord]) -> T:
         spec = self.registry.spec(role)
+        self._capture(role, purpose, messages)
         method = "json_schema" if spec.strict_schema else "function_calling"
         runnable = self._factory(spec).with_structured_output(schema, method=method,
                                                               include_raw=True)

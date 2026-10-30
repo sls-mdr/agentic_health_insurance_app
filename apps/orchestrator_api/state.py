@@ -16,6 +16,7 @@ class AppState:
     chat_service: ChatService
     readiness: Callable[[], Awaitable[dict[str, bool]]] = _always_ready
     stack: AsyncExitStack = field(default_factory=AsyncExitStack)
+    cloud_prompts: Any = None  # deque, only with capture_cloud_prompts in the local profile
 
     async def close(self) -> None:
         await self.stack.aclose()

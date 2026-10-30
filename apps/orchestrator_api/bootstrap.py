@@ -1,5 +1,6 @@
 """Production wiring: Postgres, Kafka, checkpointer, OpenRouter gateway."""
 
+from collections import deque
 from contextlib import AsyncExitStack
 
 import httpx
@@ -40,7 +41,9 @@ async def build_production_state(app) -> AppState:
     registry = ModelRegistry(settings)
     factory = openrouter_chat_factory(settings)
     private_route = await probe_private_route(registry, factory)
-    gateway = ModelGateway(registry, factory)
+    capture = deque(maxlen=200) if (settings.capture_cloud_prompts
+                                    and settings.app_profile == "local") else None
+    gateway = ModelGateway(registry, factory, capture=capture)
     import chromadb
 
     store = KnowledgeStore(chromadb.HttpClient(host=settings.chroma_host,
@@ -54,7 +57,8 @@ async def build_production_state(app) -> AppState:
     checkpointer = await stack.enter_async_context(
         AsyncPostgresSaver.from_conn_string(settings.checkpoint_db_url))
     graph = build_main_graph(deps, checkpointer)
-    state = AppState(chat_service=ChatService(graph, deps, session_factory), stack=stack)
+    state = AppState(chat_service=ChatService(graph, deps, session_factory), stack=stack,
+                     cloud_prompts=capture)
     logger.info("private_route_mode", mode=settings.private_route_mode, probe=private_route)
 
     async def readiness() -> dict[str, bool]:

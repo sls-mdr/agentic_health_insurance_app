@@ -87,7 +87,10 @@ services:
     image: kk-app:local
     command: ["uvicorn", "orchestrator_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     env_file: ../../.env
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # test-only switch, e.g. CAPTURE_CLOUD_PROMPTS=true docker compose up -d orchestrator-api
+      CAPTURE_CLOUD_PROMPTS: ${CAPTURE_CLOUD_PROMPTS:-false}
     ports: ["8000:8000"]
     depends_on:
       migration: {condition: service_completed_successfully}

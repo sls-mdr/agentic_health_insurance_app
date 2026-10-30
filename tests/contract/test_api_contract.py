@@ -34,3 +34,7 @@ def test_session_for_unknown_profile_is_404(client):
 
 def test_health_live(client):
     assert client.get("/health/live").json() == {"status": "ok"}
+
+
+def test_debug_cloud_prompts_hidden_by_default(client):
+    assert client.get("/debug/cloud-prompts").status_code == 404
