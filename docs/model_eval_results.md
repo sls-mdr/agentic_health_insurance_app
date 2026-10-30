@@ -1,0 +1,24 @@
+# Model evaluation results
+
+Case set: `tests/model_evaluation/cases.yaml` (8 cases per Phase-1 use case). Each case runs through the real graph; only the evaluated role uses the candidate model, the others use the configured models. Accuracy = share of cases where the criterion holds.
+
+| Role | Model | n | Intent | Tool | Arguments | No forbidden text | Question behaviour | Mean latency (s) | Cost (USD) | Private-route probe | Date |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| CLOUD_REASONING | `google/gemini-3.5-flash` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.1 | 0.0189 | – | 2026-10-30 |
+| CLOUD_REASONING | `openai/gpt-5-mini` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.7 | 0.0191 | – | 2026-10-30 |
+| CLOUD_STANDARD | `google/gemini-3.5-flash-lite` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.7 | 0.0190 | – | 2026-10-30 |
+| CLOUD_STANDARD | `openai/gpt-4.1-mini` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.8 | 0.0181 | – | 2026-10-30 |
+| PRIVATE_DATA | `openai/gpt-4.1-mini` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.5 | 0.0192 | zdr | 2026-10-30 |
+| PRIVATE_DATA | `mistralai/mistral-small-3.2-24b-instruct` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 4.5 | 0.0060 | zdr | 2026-10-30 |
+| PRIVATE_DATA | `openai/gpt-5-mini` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 15.5 | 0.0625 | zdr | 2026-10-30 |
+
+## Model choice (2026-10-30)
+
+All candidates reached 1.00 on every automatic criterion, so the tie-breakers decided
+(German quality from a manual read of answers, then latency, then cost):
+
+| Role | Chosen | Why |
+|---|---|---|
+| `PRIVATE_DATA` | `openai/gpt-4.1-mini` | Clear German, always "Sie", concise group summaries; ZDR endpoint with tool calling (probe: `zdr`); 3.5 s mean. `mistral-small-3.2` was cheaper but once used "du"; `gpt-5-mini` showed ISO dates and was 4× slower. |
+| `CLOUD_STANDARD` | `google/gemini-3.5-flash-lite` | Tied with `gpt-4.1-mini` on accuracy, latency and cost; kept the configured model. |
+| `CLOUD_REASONING` | `google/gemini-3.5-flash` | The case set ends care flows before the full answer, so the full care answer was compared by hand (3-turn flow, P005): Gemini followed the "own counseling vs. acting for the person" instruction more explicitly and took 26 s vs 57 s for `gpt-5-mini`; it costs about 4× more per flow (≈ 0.04 vs 0.009 USD). |

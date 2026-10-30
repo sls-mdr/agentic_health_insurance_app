@@ -20,6 +20,14 @@ class ModelSpec(BaseModel):
     max_retries: int
 
 
+REASONING_MODEL_PREFIXES = ("openai/gpt-5", "openai/o1", "openai/o3", "openai/o4")
+
+
+def default_temperature(model_name: str) -> float | None:
+    """Deterministic classification; reasoning models only accept the default."""
+    return None if model_name.startswith(REASONING_MODEL_PREFIXES) else 0.0
+
+
 def private_provider_prefs(mode: str) -> dict:
     if mode == "zdr":
         return {"zdr": True, "data_collection": "deny"}
@@ -42,10 +50,11 @@ class ModelRegistry:
         if role == ModelRole.PRIVATE_DATA:
             return ModelSpec(role=role, model_name=s.model_private_data,
                              provider_prefs=private_provider_prefs(s.private_route_mode),
-                             temperature=0.0, **common)
+                             temperature=default_temperature(s.model_private_data), **common)
         if role == ModelRole.CLOUD_STANDARD:
             return ModelSpec(role=role, model_name=s.model_cloud_standard, provider_prefs={},
-                             temperature=0.0, **common)
+                             temperature=default_temperature(s.model_cloud_standard),
+                             **common)
         if role == ModelRole.CLOUD_REASONING:
             return ModelSpec(role=role, model_name=s.model_cloud_reasoning, provider_prefs={},
                              reasoning={"effort": "medium"}, **common)

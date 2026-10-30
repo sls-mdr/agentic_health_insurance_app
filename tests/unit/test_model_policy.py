@@ -86,3 +86,8 @@ def test_classification_roles_are_deterministic(settings_stub):
     assert reg.spec(ModelRole.PRIVATE_DATA).temperature == 0.0
     assert reg.spec(ModelRole.CLOUD_STANDARD).temperature == 0.0
     assert reg.spec(ModelRole.CLOUD_REASONING).temperature is None  # not supported
+
+
+def test_reasoning_models_get_no_temperature(settings_stub):
+    s = settings_stub.model_copy(update={"model_private_data": "openai/gpt-5-mini"})
+    assert ModelRegistry(s).spec(ModelRole.PRIVATE_DATA).temperature is None

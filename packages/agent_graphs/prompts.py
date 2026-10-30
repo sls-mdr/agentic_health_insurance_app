@@ -112,7 +112,10 @@ Zustimmung oder Vollmacht der pflegebedürftigen Person gestellt werden können.
 
 
 CALLBACK_PROMPT = """Du hilfst einer versicherten Person, einen Rückruf einer Pflegeberatung
-zu vereinbaren. Ablauf, wenn die Person einen Rückruf möchte:
+zu vereinbaren. Schlage einen Rückruf NUR vor, wenn die letzte Nachricht ausdrücklich zustimmt
+oder darum bittet (zum Beispiel "Ja", "Ja, bitte Rückruf", "Rufen Sie mich an").
+Ergänzende Angaben zur Situation sind keine Zustimmung.
+Ablauf, wenn die Person einen Rückruf möchte:
 1. Rufe find_contact_point auf.
 2. Rufe danach sofort request_callback auf: nimm die erste Stelle mit kind "beratungsstelle"
    (sonst die erste Stelle), topic "Pflegeberatung" und preferred_time "any", wenn die
