@@ -28,35 +28,3 @@ def settings():
         return Settings(model_private_data="unset", model_cloud_standard="unset",
                         model_cloud_reasoning="unset")
 
-
-async def list_topics(settings) -> set[str]:
-    from aiokafka.admin import AIOKafkaAdminClient
-
-    admin = AIOKafkaAdminClient(bootstrap_servers=settings.kafka_bootstrap)
-    await admin.start()
-    try:
-        return set(await admin.list_topics())
-    finally:
-        await admin.close()
-
-
-async def consume_event_ids(topic: str, settings, timeout_s: float = 10) -> set[str]:
-    import asyncio
-    import json
-
-    from aiokafka import AIOKafkaConsumer
-
-    consumer = AIOKafkaConsumer(topic, bootstrap_servers=settings.kafka_bootstrap,
-                                auto_offset_reset="earliest", enable_auto_commit=False)
-    await consumer.start()
-    ids: set[str] = set()
-    try:
-        loop = asyncio.get_running_loop()
-        deadline = loop.time() + timeout_s
-        while loop.time() < deadline:
-            batch = await consumer.getmany(timeout_ms=500)
-            for records in batch.values():
-                ids.update(json.loads(r.value)["event_id"] for r in records)
-    finally:
-        await consumer.stop()
-    return ids

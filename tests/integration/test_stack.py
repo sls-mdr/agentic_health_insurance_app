@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from event_contracts import EventContext, KafkaEventPublisher, Topic
-from tests.integration.conftest import consume_event_ids, list_topics
+from tests.support.kafka import consume_event_ids, list_topics
 
 pytestmark = pytest.mark.integration
 
