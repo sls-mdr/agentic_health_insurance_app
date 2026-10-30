@@ -46,8 +46,9 @@ async def test_later_phase_intent_gets_fixed_text(graph_env):
 
 async def test_raw_message_text_not_in_events(graph_env):
     graph_env.script(ModelRole.PRIVATE_DATA, [RouteDecision(intent=Intent.UNCLEAR, confidence=0.5)])
-    await graph_env.run("Mein Geheimnis ist 4711")
-    assert "4711" not in json.dumps([e.model_dump(mode="json") for e in graph_env.events()])
+    # a distinctive word: digits could appear by chance in timestamps or UUIDs
+    await graph_env.run("Mein Geheimnis ist Zebrakuchen")
+    assert "Zebrakuchen" not in json.dumps([e.model_dump(mode="json") for e in graph_env.events()])
 
 
 async def test_second_turn_resets_per_turn_fields(graph_env):

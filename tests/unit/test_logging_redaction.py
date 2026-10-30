@@ -25,7 +25,10 @@ def test_redacts_nested_and_registered_secret():
 
 def test_configure_logging_emits_json(capsys):
     configure_logging("INFO")
-    structlog.get_logger("t").info("hello", api_key="sk-or-v1-abcdef")
+    try:
+        structlog.get_logger("t").info("hello", api_key="sk-or-v1-abcdef")
+    finally:
+        structlog.reset_defaults()  # don't keep a logger bound to the captured stdout
     line = capsys.readouterr().out.strip().splitlines()[-1]
     data = json.loads(line)
     assert data["event"] == "hello" and data["api_key"] == "***" and "timestamp" in data
