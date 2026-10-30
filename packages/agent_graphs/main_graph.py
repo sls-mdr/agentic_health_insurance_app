@@ -1,6 +1,12 @@
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 
+from agent_graphs.confirmation import (
+    after_execute,
+    await_confirmation,
+    execute_confirmed,
+    prepare_confirmation,
+)
 from agent_graphs.guard import guard_node
 from agent_graphs.nodes.begin_turn import begin_turn
 from agent_graphs.nodes.finalize import fallback, finalize
@@ -25,6 +31,10 @@ def _after_route(state: MainState) -> str:
     return "fallback"
 
 
+def _after_use_case(state: MainState) -> str:
+    return "prepare_confirmation" if state.get("pending") else "finalize"
+
+
 def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     """validate → safety → route → use-case subgraph → finalize.
 
@@ -37,6 +47,9 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_node("route_intent", guard_node(route_intent))
     g.add_node("benefit_history", build_benefit_subgraph())
     g.add_node("fallback", fallback)
+    g.add_node("prepare_confirmation", prepare_confirmation)
+    g.add_node("await_confirmation", await_confirmation)
+    g.add_node("execute_confirmed", guard_node(execute_confirmed))
     g.add_node("finalize", finalize)
     g.add_edge(START, "begin_turn")
     g.add_edge("begin_turn", "validate_input")
@@ -47,7 +60,12 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_conditional_edges("route_intent", _after_route,
                             {"benefit_history": "benefit_history", "fallback": "fallback",
                              "finalize": "finalize"})
-    g.add_edge("benefit_history", "finalize")
+    g.add_conditional_edges("benefit_history", _after_use_case,
+                            {"prepare_confirmation": "prepare_confirmation",
+                             "finalize": "finalize"})
+    g.add_edge("prepare_confirmation", "await_confirmation")
+    g.add_edge("await_confirmation", "execute_confirmed")
+    g.add_conditional_edges("execute_confirmed", after_execute, {"finalize": "finalize"})
     g.add_edge("fallback", "finalize")
     g.add_edge("finalize", END)
     return g.compile(checkpointer=checkpointer)

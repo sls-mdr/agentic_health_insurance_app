@@ -15,5 +15,11 @@
   },
   "disclaimer": {
     "general": "Alle Daten sind fiktiv. Diese App stellt keine Diagnosen, gibt keine individuelle Behandlungsempfehlung und keine Rechtsberatung."
+  },
+  "confirm": {
+    "question": "Bitte bestätigen Sie diese Aktion:",
+    "rejected": "In Ordnung. Ich habe nichts ausgeführt.",
+    "stale": "Diese Bestätigung ist nicht mehr gültig. Ich habe nichts ausgeführt.",
+    "done": "Erledigt. Die Aktion wurde ausgeführt."
   }
 }

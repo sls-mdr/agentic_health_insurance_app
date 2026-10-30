@@ -24,6 +24,10 @@ async def answer_with_tools(state: MainState, runtime: Runtime[TurnContext]) -> 
                     {"tool_results": len(outcome.tool_results), "aborted": outcome.aborted},
                     actor_type="agent", data_classification="internal",
                     model_route=role_for(UseCase.BENEFIT_HISTORY, "answer").value)
+    if outcome.pending is not None:
+        return {"active_use_case": UseCase.BENEFIT_HISTORY.value,
+                "pending": outcome.pending.model_dump(),
+                "tool_results": [r.model_dump(mode="json") for r in outcome.tool_results]}
     return {
         "active_use_case": UseCase.BENEFIT_HISTORY.value,
         "answer": outcome.answer or t("errors.model_unavailable"),

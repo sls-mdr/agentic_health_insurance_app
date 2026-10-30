@@ -1,3 +1,4 @@
+import asyncio
 import time
 from collections.abc import AsyncIterator, Callable
 from datetime import date
@@ -6,6 +7,7 @@ from uuid import uuid4
 
 import structlog
 from langchain_core.messages import HumanMessage
+from langgraph.types import Command
 
 from agent_graphs.runtime import GraphDeps, TurnContext
 from data_access import ConversationRepository, ProfileRepository
@@ -15,6 +17,8 @@ from event_contracts import EventContext
 from orchestrator_api.contracts import (
     ChatRequest,
     ChatResponse,
+    Confirmation,
+    ConfirmRequest,
     ErrorLine,
     FinalLine,
     GraphStep,
@@ -33,11 +37,18 @@ STEP_LABELS: dict[str, str] = {
     "benefit_history": "Leistungen werden abgefragt",
     "answer_with_tools": "Leistungsdaten werden ausgewertet",
     "fallback": "Antwort wird vorbereitet",
+    "prepare_confirmation": "Bestätigung wird vorbereitet",
+    "await_confirmation": "Warte auf Ihre Bestätigung",
+    "execute_confirmed": "Aktion wird ausgeführt",
     "finalize": "Antwort wird erstellt",
 }
 
 
 class NotFound(Exception):
+    pass
+
+
+class ConfirmationNotPending(Exception):
     pass
 
 
@@ -48,6 +59,7 @@ class ChatService:
         self._deps = deps
         self._session_factory = session_factory
         self._today = today
+        self._locks: dict[str, asyncio.Lock] = {}
 
     async def list_profiles(self):
         async with self._session_factory() as s:
@@ -89,6 +101,45 @@ class ChatService:
         async for line in self._run(state_in, info, turn):
             yield line
 
+    async def start_confirmation(self, req: ConfirmRequest) -> AsyncIterator[dict]:
+        """Validate that exactly this confirmation is pending, then return the stream.
+
+        A per-conversation lock is held until the stream ends, so a double click
+        sees no pending confirmation and gets ConfirmationNotPending (HTTP 409).
+        """
+        info = await self.get_session(req.session_id)
+        if info is None:
+            raise NotFound(req.session_id)
+        lock = self._locks.setdefault(info.conversation_id, asyncio.Lock())
+        await lock.acquire()
+        try:
+            config = {"configurable": {"thread_id": info.conversation_id}}
+            snapshot = await self._graph.aget_state(config)
+            pending = snapshot.values.get("pending") or {}
+            if ("await_confirmation" not in snapshot.next
+                    or pending.get("confirmation_id") != req.confirmation_id):
+                raise ConfirmationNotPending(req.confirmation_id)
+        except BaseException:
+            lock.release()
+            raise
+        turn = TurnContext(
+            events=EventContext(
+                correlation_id=snapshot.values.get("correlation_id") or uuid4().hex,
+                conversation_id=info.conversation_id,
+                insured_person_id=info.insured_person_id),
+            usage=[], today=self._today(), deps=self._deps)
+        resume = {"confirmation_id": req.confirmation_id, "decision": req.decision,
+                  "corrections": req.corrections}
+
+        async def stream() -> AsyncIterator[dict]:
+            try:
+                async for line in self._run(Command(resume=resume), info, turn):
+                    yield line
+            finally:
+                lock.release()
+
+        return stream()
+
     async def _run(self, graph_input: Any, info: SessionInfo,
                    turn: TurnContext) -> AsyncIterator[dict]:
         config = {"configurable": {"thread_id": info.conversation_id}}
@@ -104,7 +155,8 @@ class ChatService:
                     steps.append(step)
                     yield StepLine(step=step).model_dump(mode="json")
                 last = now
-            state = (await self._graph.aget_state(config)).values
+            snapshot = await self._graph.aget_state(config)
+            state = snapshot.values
             response = ChatResponse(
                 conversation_id=info.conversation_id,
                 answer=state.get("answer") or "",
@@ -112,7 +164,7 @@ class ChatService:
                 tool_results=state.get("tool_results") or [],
                 steps=steps,
                 usage=Usage.from_records(turn.usage),
-                pending_confirmation=None,
+                pending_confirmation=_pending_confirmation(snapshot),
                 rag_trace=state.get("rag_trace"),
                 blocked=bool(state.get("blocked")),
             )
@@ -129,6 +181,14 @@ class ChatService:
             s.add(Message(conversation_id=conversation_id, role=role, content=content,
                           response_json=response_json))
             await s.commit()
+
+
+def _pending_confirmation(snapshot: Any) -> Confirmation | None:
+    pending = snapshot.values.get("pending")
+    if not pending or "await_confirmation" not in snapshot.next:
+        return None
+    return Confirmation(confirmation_id=pending["confirmation_id"], kind=pending["kind"],
+                        summary=pending["summary"], data=pending.get("data") or {})
 
 
 def _steps_from_chunk(mode: str, data: Any, duration_ms: int) -> list[GraphStep]:

@@ -45,3 +45,31 @@ def session_p001(client) -> str:
 
 def ndjson(response) -> list[dict]:
     return [json.loads(line) for line in response.iter_lines() if line]
+
+
+@pytest.fixture
+def client_with_echo(settings_stub, monkeypatch):
+    from tests.support.echo_tool import echo_script, install_echo
+
+    holder: dict = {}
+
+    async def build(app) -> AppState:
+        env = await GraphEnv.create(settings_stub)
+        install_echo(env, monkeypatch)
+        env.script(ModelRole.PRIVATE_DATA, echo_script())
+        holder["env"] = env
+        return AppState.from_graph_env(env, today=lambda: TODAY)
+
+    with TestClient(create_app(state_builder=build)) as c:
+        c.graph_env = holder["env"]
+        yield c
+
+
+def chat_req(session_id: str, message: str, person: str = "P001", **kw) -> dict:
+    return {"session_id": session_id, "insured_person_id": person, "message": message, **kw}
+
+
+def last_final(response) -> dict:
+    lines = ndjson(response)
+    assert lines[-1]["type"] == "final", lines[-1]
+    return lines[-1]

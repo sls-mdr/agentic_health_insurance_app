@@ -41,3 +41,38 @@ def test_app_renders_answer(monkeypatch):
     at.chat_input[0].set_value("Welche Behandlungen hatte ich 2025?").run()
     assert not at.exception
     assert any("Antwort" in m.markdown[0].value for m in at.chat_message if m.markdown)
+
+
+class PendingApiClient(FakeApiClient):
+    def __init__(self) -> None:
+        super().__init__(answer="Bitte bestätigen Sie diese Aktion: Test")
+        self.confirm_calls = []
+
+    def stream_chat(self, req):
+        from orchestrator_api.contracts import Confirmation
+
+        yield FinalLine(response=ChatResponse(
+            conversation_id="c1", answer=self.answer, sources=[], steps=[], usage=None,
+            tool_results=[], rag_trace=None,
+            pending_confirmation=Confirmation(confirmation_id="cid", kind="action",
+                                              summary="Test", data={"text": "hi"})))
+
+    def stream_confirm(self, req):
+        self.confirm_calls.append(req)
+        yield FinalLine(response=ChatResponse(
+            conversation_id="c1", answer="Erledigt.", sources=[], steps=[], usage=None,
+            tool_results=[], rag_trace=None, pending_confirmation=None))
+
+
+def test_confirmation_buttons_call_api_once(monkeypatch):
+    client = PendingApiClient()
+    monkeypatch.setattr("streamlit_ui.app.get_client", lambda: client)
+    at = AppTest.from_file(APP).run()
+    at.chat_input[0].set_value("Bitte ausführen").run()
+    labels = [b.label for b in at.button]
+    assert "Bestätigen" in labels and "Ablehnen" in labels
+    next(b for b in at.button if b.label == "Bestätigen").click().run()
+    assert not at.exception
+    assert len(client.confirm_calls) == 1 and client.confirm_calls[0].decision == "approve"
+    assert any("Erledigt." in m.markdown[0].value for m in at.chat_message if m.markdown)
+    assert not [b for b in at.button if b.label == "Bestätigen" and not b.disabled]

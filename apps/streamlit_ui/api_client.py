@@ -5,7 +5,15 @@ import httpx
 from pydantic import TypeAdapter
 
 from domain import ProfileSummary
-from orchestrator_api.contracts import ChatRequest, ErrorLine, FinalLine, SessionInfo, StepLine
+from domain.texts import t
+from orchestrator_api.contracts import (
+    ChatRequest,
+    ConfirmRequest,
+    ErrorLine,
+    FinalLine,
+    SessionInfo,
+    StepLine,
+)
 
 StreamLine = StepLine | FinalLine | ErrorLine
 _LINE = TypeAdapter(StreamLine)
@@ -30,6 +38,16 @@ class ApiClient:
 
     def stream_chat(self, req: ChatRequest) -> Iterator[StreamLine]:
         with self._client.stream("POST", "/chat", json=req.model_dump()) as r:
+            r.raise_for_status()
+            for line in r.iter_lines():
+                if line.strip():
+                    yield _LINE.validate_python(json.loads(line))
+
+    def stream_confirm(self, req: ConfirmRequest) -> Iterator[StreamLine]:
+        with self._client.stream("POST", "/chat/confirm", json=req.model_dump()) as r:
+            if r.status_code == 409:
+                yield ErrorLine(code="not_pending", message=t("confirm.stale"))
+                return
             r.raise_for_status()
             for line in r.iter_lines():
                 if line.strip():

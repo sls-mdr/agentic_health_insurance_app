@@ -4,9 +4,9 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 
-from orchestrator_api.contracts import ChatRequest
+from orchestrator_api.contracts import ChatRequest, ConfirmRequest
 from orchestrator_api.deps import get_chat_service
-from orchestrator_api.service import ChatService
+from orchestrator_api.service import ChatService, ConfirmationNotPending, NotFound
 
 router = APIRouter()
 
@@ -22,3 +22,14 @@ async def chat(req: ChatRequest, service: ChatService = Depends(get_chat_service
         raise HTTPException(404, "session not found")
     return StreamingResponse(_ndjson(service.stream_message(req)),
                              media_type="application/x-ndjson")
+
+
+@router.post("/chat/confirm")
+async def confirm(req: ConfirmRequest, service: ChatService = Depends(get_chat_service)):
+    try:
+        stream = await service.start_confirmation(req)
+    except NotFound:
+        raise HTTPException(404, "session not found") from None
+    except ConfirmationNotPending:
+        raise HTTPException(409, {"code": "not_pending"}) from None
+    return StreamingResponse(_ndjson(stream), media_type="application/x-ndjson")

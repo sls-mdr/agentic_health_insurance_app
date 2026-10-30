@@ -3,7 +3,14 @@
 import streamlit as st
 
 from domain.texts import t
-from orchestrator_api.contracts import ChatRequest, ErrorLine, FinalLine, StepLine
+from orchestrator_api.contracts import (
+    ChatRequest,
+    ChatResponse,
+    ConfirmRequest,
+    ErrorLine,
+    FinalLine,
+    StepLine,
+)
 from streamlit_ui.api_client import ApiClient
 from streamlit_ui.views.chat import render_assistant, render_history
 from streamlit_ui.views.steps import step_line
@@ -26,33 +33,59 @@ def _select_profile(client) -> str:
     return person
 
 
+def _consume(lines) -> ChatResponse | None:
+    """Show streamed steps in a status box; return the final response."""
+    final = None
+    with st.status("Anfrage läuft …", expanded=False) as status:
+        for line in lines:
+            if isinstance(line, StepLine):
+                st.write(step_line(line.step))
+            elif isinstance(line, FinalLine):
+                final = line.response
+            elif isinstance(line, ErrorLine):
+                st.error(line.message)
+        status.update(label="Fertig" if final else "Fehler",
+                      state="complete" if final else "error")
+    return final
+
+
+def _show_and_store(user_text: str, final: ChatResponse | None) -> None:
+    if final is None:
+        return
+    with st.chat_message("assistant"):
+        render_assistant(final)
+    st.session_state["history"].append((user_text, final))
+
+
+def _handle_confirmation(client, person: str) -> None:
+    request = st.session_state.pop("confirm_request", None)
+    if request is None:
+        return
+    confirmation_id, decision = request
+    label = "Bestätigen" if decision == "approve" else "Ablehnen"
+    with st.chat_message("user"):
+        st.markdown(label)
+    final = _consume(client.stream_confirm(ConfirmRequest(
+        session_id=st.session_state["session"].session_id, insured_person_id=person,
+        confirmation_id=confirmation_id, decision=decision)))
+    _show_and_store(label, final)
+
+
 def main() -> None:
     st.set_page_config(page_title="KK-Assistent", page_icon="💬")
     st.title("KK-Assistent")
     client = get_client()
     person = _select_profile(client)
     render_history(st.session_state["history"])
+    _handle_confirmation(client, person)
 
     if prompt := st.chat_input("Ihre Frage"):
         with st.chat_message("user"):
             st.markdown(prompt)
-        final = None
-        with st.status("Anfrage läuft …", expanded=False) as status:
-            for line in client.stream_chat(ChatRequest(
-                    session_id=st.session_state["session"].session_id,
-                    insured_person_id=person, message=prompt)):
-                if isinstance(line, StepLine):
-                    st.write(step_line(line.step))
-                elif isinstance(line, FinalLine):
-                    final = line.response
-                elif isinstance(line, ErrorLine):
-                    st.error(line.message)
-            status.update(label="Fertig" if final else "Fehler",
-                          state="complete" if final else "error")
-        if final is not None:
-            with st.chat_message("assistant"):
-                render_assistant(final)
-            st.session_state["history"].append((prompt, final))
+        final = _consume(client.stream_chat(ChatRequest(
+            session_id=st.session_state["session"].session_id,
+            insured_person_id=person, message=prompt)))
+        _show_and_store(prompt, final)
 
     st.caption(t("disclaimer.general"))
 

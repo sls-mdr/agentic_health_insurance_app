@@ -89,3 +89,28 @@ class GraphEnv:
 
     async def close(self) -> None:
         await self.engine.dispose()
+
+
+# --- confirmation helpers (M1 Task 1.4) ---------------------------------------------
+
+async def _resume(self: GraphEnv, confirmation_id: str, decision: str, *,
+                  corrections: dict | None = None, conversation_id: str = "conv-1",
+                  person: str = "P001") -> dict:
+    from langgraph.types import Command
+
+    config = {"configurable": {"thread_id": conversation_id}}
+    state = (await self.graph.aget_state(config)).values
+    turn = self.new_turn(person, conversation_id)
+    turn.events.correlation_id = state.get("correlation_id", turn.events.correlation_id)
+    resume = {"confirmation_id": confirmation_id, "decision": decision,
+              "corrections": corrections or {}}
+    await self.graph.ainvoke(Command(resume=resume), config=config, context=turn)
+    return (await self.graph.aget_state(config)).values
+
+
+def _event(self: GraphEnv, event_type: str) -> EventEnvelope:
+    return next(e for e in self.publisher.events if e.event_type == event_type)
+
+
+GraphEnv.resume = _resume
+GraphEnv.event = _event

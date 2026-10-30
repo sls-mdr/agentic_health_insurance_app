@@ -33,3 +33,15 @@ def test_stream_parsing(httpx_mock_ndjson):
                                                 message="x")))
     assert isinstance(lines[0], StepLine) and isinstance(lines[-1], FinalLine)
     assert lines[-1].response.answer == "Antwort"
+
+
+def test_stream_confirm_409_becomes_error_line():
+    from orchestrator_api.contracts import ConfirmRequest, ErrorLine
+
+    transport = httpx.MockTransport(
+        lambda req: httpx.Response(409, json={"detail": {"code": "not_pending"}}))
+    lines = list(ApiClient("http://api", transport=transport).stream_confirm(
+        ConfirmRequest(session_id="s", insured_person_id="P001", confirmation_id="c",
+                       decision="approve")))
+    assert len(lines) == 1 and isinstance(lines[0], ErrorLine)
+    assert lines[0].code == "not_pending"
