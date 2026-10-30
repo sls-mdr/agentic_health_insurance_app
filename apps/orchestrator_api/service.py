@@ -13,7 +13,7 @@ from agent_graphs.runtime import GraphDeps, TurnContext
 from data_access import ConversationRepository, ProfileRepository
 from data_access.models import Message
 from domain.texts import t
-from event_contracts import EventContext
+from event_contracts import EventContext, emit
 from orchestrator_api.contracts import (
     ChatRequest,
     ChatResponse,
@@ -26,6 +26,7 @@ from orchestrator_api.contracts import (
     StepLine,
     Usage,
 )
+from security.rate_limit import RateLimiter
 
 logger = structlog.get_logger(__name__)
 
@@ -52,14 +53,25 @@ class ConfirmationNotPending(Exception):
     pass
 
 
+class ForeignProfile(Exception):
+    pass
+
+
+class RateLimited(Exception):
+    pass
+
+
 class ChatService:
     def __init__(self, graph: Any, deps: GraphDeps, session_factory: Any,
-                 today: Callable[[], date] = date.today) -> None:
+                 today: Callable[[], date] = date.today,
+                 rate_limiter: RateLimiter | None = None) -> None:
         self._graph = graph
         self._deps = deps
         self._session_factory = session_factory
         self._today = today
         self._locks: dict[str, asyncio.Lock] = {}
+        self._limiter = rate_limiter or RateLimiter(deps.settings.rate_limit_capacity,
+                                                    deps.settings.rate_limit_refill_per_s)
 
     async def list_profiles(self):
         async with self._session_factory() as s:
@@ -84,6 +96,22 @@ class ChatService:
         return SessionInfo(session_id=row.session_id, conversation_id=row.conversation_id,
                            insured_person_id=row.insured_person_id)
 
+    async def authorize(self, session_id: str, insured_person_id: str) -> SessionInfo:
+        """Runs before any graph work: 404 unknown session, 403 foreign profile, 429."""
+        info = await self.get_session(session_id)
+        if info is None:
+            raise NotFound(session_id)
+        if info.insured_person_id != insured_person_id:
+            ctx = EventContext(correlation_id=uuid4().hex, conversation_id=info.conversation_id,
+                               insured_person_id=info.insured_person_id)
+            await emit(ctx, self._deps.publisher, "security.foreign_profile.denied",
+                       {"source": "session_check"}, actor_type="system",
+                       data_classification="internal")
+            raise ForeignProfile(session_id)
+        if not self._limiter.allow(session_id):
+            raise RateLimited(session_id)
+        return info
+
     async def stream_message(self, req: ChatRequest) -> AsyncIterator[dict]:
         info = await self.get_session(req.session_id)
         if info is None:
@@ -107,9 +135,7 @@ class ChatService:
         A per-conversation lock is held until the stream ends, so a double click
         sees no pending confirmation and gets ConfirmationNotPending (HTTP 409).
         """
-        info = await self.get_session(req.session_id)
-        if info is None:
-            raise NotFound(req.session_id)
+        info = await self.authorize(req.session_id, req.insured_person_id)
         lock = self._locks.setdefault(info.conversation_id, asyncio.Lock())
         await lock.acquire()
         try:

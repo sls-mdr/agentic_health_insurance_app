@@ -5,13 +5,16 @@
   },
   "validation": {
     "empty": "Bitte schreiben Sie eine Nachricht.",
-    "too_long": "Ihre Nachricht ist zu lang. Bitte kürzen Sie sie auf höchstens 2.000 Zeichen."
+    "too_long": "Ihre Nachricht ist zu lang. Bitte kürzen Sie sie auf höchstens 2.000 Zeichen.",
+    "too_large": "Die Datei ist zu groß. Erlaubt sind höchstens 5 MB.",
+    "wrong_type": "Diese Datei kann ich nicht lesen. Erlaubt sind PDF- und Textdateien."
   },
   "errors": {
     "model_unavailable": "Ich kann Ihre Anfrage gerade nicht bearbeiten. Bitte versuchen Sie es in einigen Minuten noch einmal.",
     "internal": "Etwas ist schiefgelaufen. Bitte versuchen Sie es noch einmal.",
     "policy": "Diese Anfrage kann ich aus Sicherheitsgründen nicht bearbeiten.",
-    "tool_failed": "Ich konnte die Daten gerade nicht abrufen. Bitte formulieren Sie Ihre Frage noch einmal."
+    "tool_failed": "Ich konnte die Daten gerade nicht abrufen. Bitte formulieren Sie Ihre Frage noch einmal.",
+    "rate_limited": "Sie haben viele Nachrichten in kurzer Zeit geschickt. Bitte warten Sie einen Moment."
   },
   "disclaimer": {
     "general": "Alle Daten sind fiktiv. Diese App stellt keine Diagnosen, gibt keine individuelle Behandlungsempfehlung und keine Rechtsberatung."

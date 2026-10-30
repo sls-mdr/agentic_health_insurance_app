@@ -73,3 +73,22 @@ def last_final(response) -> dict:
     lines = ndjson(response)
     assert lines[-1]["type"] == "final", lines[-1]
     return lines[-1]
+
+
+@pytest.fixture
+def publisher(client):
+    return client.graph_env.publisher
+
+
+@pytest.fixture
+def client_low_limit(settings_stub):
+    low = settings_stub.model_copy(update={"rate_limit_capacity": 2,
+                                           "rate_limit_refill_per_s": 0.0})
+
+    async def build(app) -> AppState:
+        env = await GraphEnv.create(low)
+        env.script(ModelRole.PRIVATE_DATA, benefit_script() * 3)
+        return AppState.from_graph_env(env, today=lambda: TODAY)
+
+    with TestClient(create_app(state_builder=build)) as c:
+        yield c

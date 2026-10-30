@@ -61,3 +61,16 @@ async def test_second_turn_resets_per_turn_fields(graph_env):
     out = await graph_env.run("Hallo")
     assert out["answer"] == t("fallback.unclear") and out["tool_results"] == []
     assert len(out["messages"]) == 4
+
+
+async def test_too_long_message_blocked(graph_env):
+    out = await graph_env.run("a" * 2001)
+    assert out["blocked"] and out["answer"] == t("validation.too_long")
+    assert "input.validation.failed" in graph_env.event_types()
+
+
+async def test_control_chars_stripped_before_model(graph_env):
+    graph_env.script(ModelRole.PRIVATE_DATA, [RouteDecision(intent=Intent.UNCLEAR, confidence=0.5)])
+    await graph_env.run("Hallo\x07 Welt")
+    sent = graph_env.fakes[ModelRole.PRIVATE_DATA].calls[0]
+    assert "\x07" not in str([m.content for m in sent])

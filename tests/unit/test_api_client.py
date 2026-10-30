@@ -45,3 +45,14 @@ def test_stream_confirm_409_becomes_error_line():
                        decision="approve")))
     assert len(lines) == 1 and isinstance(lines[0], ErrorLine)
     assert lines[0].code == "not_pending"
+
+
+def test_stream_chat_429_becomes_error_line():
+    from orchestrator_api.contracts import ErrorLine
+
+    transport = httpx.MockTransport(lambda req: httpx.Response(
+        429, json={"detail": {"code": "rate_limited", "message": "Bitte warten"}}))
+    lines = list(ApiClient("http://api", transport=transport).stream_chat(
+        ChatRequest(session_id="s", insured_person_id="P001", message="x")))
+    assert isinstance(lines[0], ErrorLine) and lines[0].code == "rate_limited"
+    assert lines[0].message == "Bitte warten"

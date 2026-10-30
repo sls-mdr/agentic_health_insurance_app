@@ -37,18 +37,30 @@ class ApiClient:
         return SessionInfo.model_validate(r.json())
 
     def stream_chat(self, req: ChatRequest) -> Iterator[StreamLine]:
-        with self._client.stream("POST", "/chat", json=req.model_dump()) as r:
-            r.raise_for_status()
+        yield from self._stream("/chat", req.model_dump())
+
+    def stream_confirm(self, req: ConfirmRequest) -> Iterator[StreamLine]:
+        yield from self._stream("/chat/confirm", req.model_dump())
+
+    def _stream(self, path: str, body: dict) -> Iterator[StreamLine]:
+        with self._client.stream("POST", path, json=body) as r:
+            if r.status_code >= 400:
+                yield _error_line(r)
+                return
             for line in r.iter_lines():
                 if line.strip():
                     yield _LINE.validate_python(json.loads(line))
 
-    def stream_confirm(self, req: ConfirmRequest) -> Iterator[StreamLine]:
-        with self._client.stream("POST", "/chat/confirm", json=req.model_dump()) as r:
-            if r.status_code == 409:
-                yield ErrorLine(code="not_pending", message=t("confirm.stale"))
-                return
-            r.raise_for_status()
-            for line in r.iter_lines():
-                if line.strip():
-                    yield _LINE.validate_python(json.loads(line))
+
+def _error_line(r: httpx.Response) -> ErrorLine:
+    """Map guard responses (403/404/409/429) to a customer-facing error line."""
+    r.read()
+    try:
+        detail = r.json().get("detail")
+    except ValueError:
+        detail = None
+    detail = detail if isinstance(detail, dict) else {}
+    code = detail.get("code") or f"http_{r.status_code}"
+    if code == "not_pending":
+        return ErrorLine(code=code, message=t("confirm.stale"))
+    return ErrorLine(code=code, message=detail.get("message") or t("errors.internal"))
