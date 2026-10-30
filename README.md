@@ -112,7 +112,7 @@ make reset-demo   # empty the database, reload the seed, recreate the Kafka topi
 make down         # stop the stack
 ```
 
-The first `make up` embeds the knowledge base (175 chunks, < 0.01 USD); later runs skip
+The first `make up` embeds the knowledge base (174 chunks, < 0.01 USD); later runs skip
 unchanged chunks.
 
 ## Use cases and demo profiles
