@@ -10,7 +10,9 @@ Mögliche Anliegen:
 - later_phase: Terminbuchung, Krankenhaussuche, Zweitmeinung, Gesundheitsberatung zu Symptomen,
   Änderung von Stammdaten.
 - smalltalk_or_unclear: Begrüßung, Smalltalk oder nicht erkennbar.
-Berücksichtige den bisherigen Gesprächsverlauf. Gib eine Konfidenz zwischen 0 und 1 an."""
+Berücksichtige den bisherigen Gesprächsverlauf. Wenn ein Ablauf auf eine Antwort wartet
+(awaiting_input), ist eine kurze Antwort auf die letzte Rückfrage meist Teil dieses Ablaufs.
+Gib eine Konfidenz zwischen 0 und 1 an."""
 
 
 def benefit_prompt(today: date) -> str:
@@ -38,3 +40,17 @@ Setze die Felder so:
   und ist false.
 - reason: ein kurzer Satz zur Begründung.
 Im Zweifel sind alle Felder false."""
+
+
+CARE_COLLECT = """Du liest Nachrichten einer Person, die Rat zur Pflege sucht.
+Fülle nur Felder, die sich klar aus den Nachrichten ergeben; sonst null. Erfinde nichts.
+- care_role: "self", wenn die Person für sich selbst fragt; "relative" für eine angehörige
+  Person; "other" für jemand anderen.
+- relation: Beziehung zur pflegebedürftigen Person, zum Beispiel "Mutter".
+- support_need: wobei Hilfe gebraucht wird, kurz.
+- living_situation: Wohnsituation, zum Beispiel "lebt allein zu Hause".
+- existing_benefits: bereits bezogene Leistungen.
+- has_care_level: true, wenn ein Pflegegrad vorhanden ist; false, wenn ausdrücklich keiner.
+- acute_burden: Belastung der pflegenden Person: "low", "medium" oder "high".
+- desired_counseling: gewünschte Beratungsform, zum Beispiel "telefonisch".
+Namen, Nummern und Adressen gehören in kein Feld."""

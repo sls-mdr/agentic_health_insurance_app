@@ -137,9 +137,13 @@ def _messages_sent_to(self: GraphEnv, *roles: ModelRole) -> list:
 def script_care_rag(env: GraphEnv, answer: str = "Pflegeberatung steht Ihnen zu [1].") -> None:
     from langchain_core.messages import AIMessage
 
+    from agent_graphs.subgraphs.care_guidance import CareExtraction
+    from domain.care import CareSlots
     from rag.graph import ContextGrade, QueryVariants
 
+    complete = CareSlots(care_role="self", support_need="Waschen", has_care_level=True)
     env.script(ModelRole.CLOUD_STANDARD, [
+        CareExtraction(slots=complete),
         QueryVariants(variants=["Pflegeberatung Anspruch", "Beratung Pflege Angehörige",
                                 "§ 7a SGB XI"]),
         ContextGrade(sufficient=True, reason="ok")])

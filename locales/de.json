@@ -35,5 +35,13 @@
   "rag": {
     "insufficient": "Dazu habe ich in meinen geprüften Quellen keine passende Information gefunden. Bitte formulieren Sie Ihre Frage anders oder wenden Sie sich an Ihre Kasse.",
     "general_info_label": "Allgemeine Einordnung:"
+  },
+  "care": {
+    "ask": {
+      "care_role": "Fragen Sie für sich selbst oder für eine angehörige Person?",
+      "support_need": "Wobei wird im Alltag Hilfe gebraucht, zum Beispiel beim Waschen, Anziehen oder im Haushalt?",
+      "has_care_level": "Gibt es schon einen Pflegegrad?",
+      "living_situation": "Wie ist die Wohnsituation? Lebt die Person allein, mit Ihnen oder in einer Einrichtung?"
+    }
   }
 }

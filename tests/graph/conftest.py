@@ -147,3 +147,63 @@ async def graph_env_rag(graph_env):
 
     graph_env.run = run
     return graph_env
+
+
+class CareEnv:
+    """P005 care flows. Each run() scripts the router (default: care) and the
+    PRIVATE answer for a possible benefit switch; script_collect() queues one
+    care_collect extraction (CLOUD_STANDARD) plus care RAG outputs."""
+
+    def __init__(self, env) -> None:
+        from tests.fakes import FakeKnowledgeStore
+
+        self.env = env
+        env.deps.store = FakeKnowledgeStore()
+        self._route = None
+        self._cloud_std: list = []
+        self._reasoning: list = []
+
+    def script_collect(self, slots, *, rag: bool = True) -> None:
+        from langchain_core.messages import AIMessage
+
+        from agent_graphs.subgraphs.care_guidance import CareExtraction
+        from rag.graph import ContextGrade, QueryVariants
+
+        self._cloud_std.append(CareExtraction(slots=slots))
+        if rag:
+            self._cloud_std += [QueryVariants(variants=["a", "b", "c"]),
+                                ContextGrade(sufficient=True, reason="ok")]
+            self._reasoning.append(AIMessage(CARE_ANSWER))
+
+    def route_model_says(self, intent, confidence: float) -> None:
+        self._route = (intent, confidence)
+
+    async def run(self, text: str, **kw):
+        from langchain_core.messages import AIMessage
+
+        from agent_graphs.nodes.route_intent import RouteDecision
+        from domain import Intent
+        from model_gateway import ModelRole
+
+        intent, conf = self._route or (Intent.CARE_GUIDANCE, 0.9)
+        self._route = None
+        self.env.script(ModelRole.PRIVATE_DATA, [RouteDecision(intent=intent, confidence=conf),
+                                                 AIMessage("Hier sind Ihre Leistungen.")])
+        self.env.script(ModelRole.CLOUD_STANDARD, self._cloud_std)
+        self.env.script(ModelRole.CLOUD_REASONING, self._reasoning)
+        self._cloud_std, self._reasoning = [], []
+        kw.setdefault("person", "P005")
+        return await self.env.run(text, **kw)
+
+    def __getattr__(self, name):
+        return getattr(self.env, name)
+
+
+CARE_ANSWER = ("### Informationen\nPflegeberatung ist kostenlos [1].\n\n"
+               "### Offene Fragen\nWie viel Hilfe braucht Ihre Mutter am Tag?\n\n"
+               "### Nächste Schritte\n1. Pflegeberatung nutzen.")
+
+
+@pytest.fixture
+async def care_env(graph_env):
+    return CareEnv(graph_env)
