@@ -82,7 +82,7 @@ services:
 
   orchestrator-api:
     image: kk-app:local
-    command: ["uvicorn", "orchestrator_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "orchestrator_api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
     env_file: ../../.env
     environment: *app-env
     ports: ["8000:8000"]
