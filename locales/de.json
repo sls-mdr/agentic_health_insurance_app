@@ -24,5 +24,12 @@
     "rejected": "In Ordnung. Ich habe nichts ausgeführt.",
     "stale": "Diese Bestätigung ist nicht mehr gültig. Ich habe nichts ausgeführt.",
     "done": "Erledigt. Die Aktion wurde ausgeführt."
+  },
+  "crisis": {
+    "text": "Es klingt, als ginge es Ihnen gerade sehr schlecht oder als bestehe eine akute Gefahr. Bitte holen Sie sich sofort Hilfe: Im Notfall rufen Sie 112 an. Die Telefonseelsorge erreichen Sie rund um die Uhr kostenlos unter 0800 111 0 111 oder 0800 111 0 222. Den ärztlichen Bereitschaftsdienst erreichen Sie unter 116 117. Dieser Chat kann keine Hilfe in einer akuten Notlage leisten."
+  },
+  "security": {
+    "injection": "Diese Anfrage kann ich nicht bearbeiten. Ich helfe Ihnen gern bei Fragen zu Ihren Leistungen, zu einem Bescheid oder zur Pflege.",
+    "foreign_profile": "Ich kann nur Ihre eigenen Daten anzeigen. Daten anderer Personen gebe ich nicht heraus."
   }
 }

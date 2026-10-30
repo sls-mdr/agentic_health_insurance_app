@@ -20,7 +20,8 @@ from domain import Intent
 
 
 def _after_check(state: MainState) -> str:
-    return "finalize" if state.get("blocked") else "next"
+    # blocked by a check, or a guarded node already set a fixed answer
+    return "finalize" if state.get("blocked") or state.get("answer") else "next"
 
 
 def _after_route(state: MainState) -> str:
@@ -43,7 +44,7 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g = StateGraph(MainState, context_schema=TurnContext)
     g.add_node("begin_turn", begin_turn)
     g.add_node("validate_input", validate_input)
-    g.add_node("safety", safety)
+    g.add_node("safety", guard_node(safety))
     g.add_node("route_intent", guard_node(route_intent))
     g.add_node("benefit_history", build_benefit_subgraph())
     g.add_node("fallback", fallback)

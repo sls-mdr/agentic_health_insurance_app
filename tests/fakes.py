@@ -19,11 +19,17 @@ class FakeChatModel(BaseChatModel):
     """Returns scripted outputs in order and records every received message list."""
 
     outputs: list[Any]
+    # schema -> instance returned when a structured call's next scripted output is not of
+    # that schema (e.g. a safe SafetyVerdict, so graph tests need not script every turn)
+    default_structured: dict[Any, Any] = {}
     _calls: list[list[BaseMessage]] = PrivateAttr(default_factory=list)
     _cursor: int = PrivateAttr(default=0)
 
     def __init__(self, outputs: Sequence[Any], **kw: Any) -> None:
         super().__init__(outputs=list(outputs), **kw)
+
+    def _peek(self) -> Any:
+        return self.outputs[self._cursor] if self._cursor < len(self.outputs) else None
 
     @property
     def calls(self) -> list[list[BaseMessage]]:
@@ -63,7 +69,12 @@ class FakeChatModel(BaseChatModel):
     def with_structured_output(self, schema: Any, *, include_raw: bool = False, **kw: Any):
         def run(messages: Any) -> Any:
             msgs = messages if isinstance(messages, list) else [messages]
-            out = self._next(msgs)
+            default = self.default_structured.get(schema)
+            if default is not None and not isinstance(self._peek(), schema):
+                self._calls.append(list(msgs))
+                out = default
+            else:
+                out = self._next(msgs)
             if isinstance(out, Exception):
                 raise out
             raw = AIMessage("", usage_metadata=DEFAULT_USAGE)

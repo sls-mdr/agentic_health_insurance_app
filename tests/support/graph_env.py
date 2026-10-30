@@ -18,9 +18,11 @@ from data_access.models import Base
 from event_contracts import EventContext, EventEnvelope, InMemoryEventPublisher
 from infra.seed.dataset import build_dataset, load_dataset
 from model_gateway import ModelGateway, ModelRegistry, ModelRole, ModelSpec
+from security.safety_rules import SafetyVerdict
 from tests.fakes import FakeChatModel
 
 TODAY = date(2026, 10, 30)
+SAFE = SafetyVerdict(crisis=False, injection=False, other_person_data=False, reason="ok")
 
 
 class GraphEnv:
@@ -52,11 +54,14 @@ class GraphEnv:
 
     def _factory(self, spec: ModelSpec) -> FakeChatModel:
         if spec.role not in self.fakes:
-            self.fakes[spec.role] = FakeChatModel([])
+            self.script(spec.role, [])
         return self.fakes[spec.role]
 
-    def script(self, role: ModelRole, outputs: list[Any]) -> None:
-        self.fakes[role] = FakeChatModel(outputs)
+    def script(self, role: ModelRole, outputs: list[Any], *, safety: bool = True) -> None:
+        """Script a role. With safety=True the safety classifier answers 'all clear'
+        whenever the next scripted output is not a SafetyVerdict."""
+        defaults = {SafetyVerdict: SAFE} if safety else {}
+        self.fakes[role] = FakeChatModel(outputs, default_structured=defaults)
 
     def new_turn(self, person: str, conversation_id: str) -> TurnContext:
         events = EventContext(correlation_id=uuid4().hex, conversation_id=conversation_id,

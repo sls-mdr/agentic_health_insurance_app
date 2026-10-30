@@ -28,6 +28,8 @@ async def test_router_failure_returns_fixed_text(graph_env):
 async def test_usage_event_per_model_call(graph_env):
     graph_env.script(ModelRole.PRIVATE_DATA, [RouteDecision(intent=Intent.UNCLEAR, confidence=0.4)])
     await graph_env.run("Hallo")
-    assert graph_env.event_types().count("model.usage.recorded") == graph_env.model_calls() == 1
-    usage = next(e for e in graph_env.events() if e.event_type == "model.usage.recorded")
-    assert usage.model_route == "PRIVATE_DATA" and usage.payload["purpose"] == "route"
+    # one usage event per model call (safety classifier + router)
+    assert graph_env.event_types().count("model.usage.recorded") == graph_env.model_calls() == 2
+    usage = [e for e in graph_env.events() if e.event_type == "model.usage.recorded"]
+    assert {e.model_route for e in usage} == {"PRIVATE_DATA"}
+    assert [e.payload["purpose"] for e in usage] == ["safety", "route"]
