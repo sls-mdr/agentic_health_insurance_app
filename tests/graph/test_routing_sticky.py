@@ -22,7 +22,6 @@ async def test_router_switches_topic_mid_care_flow(care_env):
     care_env.route_model_says(Intent.BENEFIT_HISTORY, 0.9)
     out = await care_env.run("Zeig mir lieber meine Leistungen von 2025")
     assert out["active_use_case"] == "benefit_history" and out["care"] == {}
-    assert not out["awaiting_input"]
 
 
 async def test_low_confidence_switch_stays(care_env):

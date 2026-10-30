@@ -51,6 +51,7 @@ STEP_LABELS: dict[str, str] = {
     "collect_reasons": "Ihre Gründe werden erfasst",
     "notice_after_save": "Entwurf wird abgelegt",
     "answer_with_tools": "Leistungsdaten werden ausgewertet",
+    "benefit_empty_check": "Ergebnis wird geprüft",
     "fallback": "Antwort wird vorbereitet",
     "prepare_confirmation": "Bestätigung wird vorbereitet",
     "await_confirmation": "Warte auf Ihre Bestätigung",

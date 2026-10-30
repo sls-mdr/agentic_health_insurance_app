@@ -424,3 +424,55 @@ async def notice_env_explained(graph_env):
     await env.prepare()
     await env.continue_after_review()
     return env
+
+
+class BenefitEnv:
+    def __init__(self, env, person: str = "P001") -> None:
+        self.env = env
+        self.person = person
+        self._private: list = []
+
+    def script_answer(self, message) -> None:
+        self._private.append(message)
+
+    def script_tool_call(self, args: dict, then) -> None:
+        from langchain_core.messages import AIMessage
+
+        self._private += [AIMessage("", tool_calls=[{"name": "get_benefit_history",
+                                                     "args": args, "id": "b1"}]),
+                          AIMessage(then) if isinstance(then, str) else then]
+
+    async def run(self, text: str):
+        from langchain_core.messages import AIMessage
+
+        from agent_graphs.nodes.route_intent import RouteDecision
+        from domain import Intent
+        from model_gateway import ModelRole
+
+        outputs = self._private or [AIMessage("Für welchen Zeitraum?")]
+        self.env.script(ModelRole.PRIVATE_DATA, [
+            RouteDecision(intent=Intent.BENEFIT_HISTORY, confidence=0.9), *outputs])
+        self._private = []
+        return await self.env.run(text, person=self.person)
+
+    def system_prompt_sent(self) -> str:
+        from langchain_core.messages import SystemMessage
+
+        from model_gateway import ModelRole
+
+        calls = self.env.fakes[ModelRole.PRIVATE_DATA].calls
+        return "\n".join(str(m.content) for call in calls for m in call
+                         if isinstance(m, SystemMessage))
+
+    def __getattr__(self, name):
+        return getattr(self.env, name)
+
+
+@pytest.fixture
+async def benefit_env(graph_env):
+    return BenefitEnv(graph_env)
+
+
+@pytest.fixture
+async def benefit_env_p002(graph_env):
+    return BenefitEnv(graph_env, person="P002")

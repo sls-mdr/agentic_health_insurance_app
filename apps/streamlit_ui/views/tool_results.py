@@ -32,6 +32,30 @@ def _render_deadline(facts: dict) -> None:
                     f"{REASONS.get(facts.get('reason'), 'Angaben fehlen')}")
 
 
+def _eur(value) -> str:
+    from decimal import Decimal
+
+    from domain.benefits import eur
+
+    return f"{eur(Decimal(str(value)))} €"
+
+
+def _render_benefits(facts: dict) -> None:
+    left, right = st.columns(2)
+    left.metric("Leistungen", str(facts.get("count", 0)))
+    right.metric("Summe", _eur(facts.get("total_eur", 0)))
+    if facts.get("end_clipped"):
+        st.caption("Der Zeitraum endet heute; zukünftige Daten gibt es nicht.")
+    if facts.get("table"):
+        st.dataframe(facts["table"], hide_index=True)
+    for group in facts.get("groups") or []:
+        with st.expander(f"{group['category']}: {group['count']} × {_eur(group['total_eur'])}"):
+            rows = [{"Datum": i["date"], "Leistung": i["description"],
+                     "Betrag": _eur(i["amount_eur"])} for i in group.get("items") or []]
+            if rows:
+                st.dataframe(rows, hide_index=True)
+
+
 def _table(result: ToolResult) -> list[dict] | None:
     facts = result.facts
     if result.tool_name == "derive_next_steps":
@@ -48,9 +72,13 @@ def _table(result: ToolResult) -> list[dict] | None:
 def render_tool_results(results: list[ToolResult]) -> None:
     if not results:
         return
-    with st.expander("Tool-Ergebnisse"):
+    with st.container(border=True):
+        st.markdown("**Tool-Ergebnisse**")
         for r in results:
             st.caption(f"{LABELS.get(r.tool_name, r.tool_name)} – {r.status}")
+            if r.tool_name == "get_benefit_history" and r.status == "success":
+                _render_benefits(r.facts)
+                continue
             if r.tool_name == "calculate_deadline" and r.status == "success":
                 _render_deadline(r.facts)
                 continue

@@ -88,5 +88,8 @@
     "no_reasons": "Ohne einen Grund kann ich keinen Entwurf erstellen. Sie können mir Ihre Gründe jederzeit nennen.",
     "save_summary": "Widerspruchsentwurf in Ihren Unterlagen speichern",
     "saved": "Der Widerspruchsentwurf ist in Ihren Unterlagen gespeichert. Prüfen Sie ihn, unterschreiben Sie ihn und senden Sie ihn rechtzeitig an Ihre Kasse."
+  },
+  "benefits": {
+    "none_in_period": "Für den Zeitraum vom {start} bis {end} habe ich keine Leistungen in Ihren Daten gefunden."
   }
 }
