@@ -83,6 +83,10 @@ class _InfoParser(HTMLParser):
     """Headings, paragraphs and list items from the page's <main> element."""
 
     BLOCKS = {"h1": "# ", "h2": "## ", "h3": "### ", "h4": "### ", "p": "", "li": "- "}
+    SKIP = ("nav", "script", "style", "footer", "aside", "form", "button", "figure",
+            "figcaption")
+    # image credits and captions are not knowledge
+    NOISE = re.compile(r"^(©|copyright\b)|bildquelle|getty ?images|stock\.adobe", re.IGNORECASE)
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -97,7 +101,7 @@ class _InfoParser(HTMLParser):
             self._in_main += 1
         if not self._in_main:
             return
-        if tag in ("nav", "script", "style", "footer", "aside", "form", "button"):
+        if tag in self.SKIP:
             self._skip += 1
         if tag in self.BLOCKS and not self._skip:
             self._block, self._buf = tag, []
@@ -105,11 +109,11 @@ class _InfoParser(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "main":
             self._in_main = max(0, self._in_main - 1)
-        if tag in ("nav", "script", "style", "footer", "aside", "form", "button") and self._skip:
+        if tag in self.SKIP and self._skip:
             self._skip -= 1
         if tag == self._block:
             text = _clean("".join(self._buf))
-            if text and len(text) > 2:
+            if text and len(text) > 2 and not self.NOISE.search(text):
                 self.lines.append(self.BLOCKS[tag] + text)
             self._block = None
 

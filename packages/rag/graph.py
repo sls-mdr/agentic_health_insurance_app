@@ -47,6 +47,7 @@ class RagResult(BaseModel):
     answer: str
     sources: list[Source]
     trace: RagTrace
+    contexts: list[str] = []  # full texts of the fused hits (used by the RAGAs evaluation)
 
 
 class StandaloneQuestion(BaseModel):
@@ -267,4 +268,4 @@ async def run_rag(turn: TurnContext, req: RagRequest,
         grade_reason=out.get("grade_reason", ""))
     return RagResult(status=out["status"], answer=out["answer"],
                      sources=[Source.model_validate(s) for s in out.get("sources", [])],
-                     trace=trace)
+                     trace=trace, contexts=[h["text"] for h in out.get("fused", [])])

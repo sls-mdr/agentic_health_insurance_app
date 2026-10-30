@@ -22,6 +22,7 @@ dependencies = [
     "python-dateutil==2.9.0.post0",
     "pyyaml==6.0.3",
     "ragas==0.4.3",
+    "rapidfuzz==3.14.6",
     "sqlalchemy[asyncio]==2.1.6",
     "streamlit==1.66.1",
     "structlog==26.1.0",

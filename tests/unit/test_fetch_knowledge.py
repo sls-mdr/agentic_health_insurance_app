@@ -21,3 +21,14 @@ def test_unnumbered_paragraph_kept_as_one_line():
             '</span><div class="jurAbsatz">Personen haben Anspruch auf Beratung.</div>')
     assert html_to_law_markdown(html, "SGB XI") == (
         "## § 7a Pflegeberatung (SGB XI)\nPersonen haben Anspruch auf Beratung.\n")
+
+
+def test_info_page_drops_figures_and_copyright():
+    from scripts.fetch_knowledge import html_to_info_markdown
+
+    page = ("<main><h2>Pflegegeld</h2><p>Pflegegeld gibt es ab Pflegegrad 2.</p>"
+            "<figure><img/><figcaption>Eine Frau im Park (Bildquelle: X/gettyimages)"
+            "</figcaption></figure><p>© Copyright: Maskot / Getty Images</p></main>")
+    md = html_to_info_markdown(page, "BMG")
+    assert "Pflegegeld gibt es ab Pflegegrad 2." in md
+    assert "Copyright" not in md and "Bildquelle" not in md

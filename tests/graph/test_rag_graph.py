@@ -94,3 +94,10 @@ async def test_events_emitted_in_order(rag_env):
     await rag_env.run(simple_legal_request(use_translation=False))
     assert rag_env.event_types() == ["rag.query.rewritten", "rag.retrieval.completed",
                                      "rag.context.graded", "rag.answer.created"]
+
+
+async def test_result_carries_full_context_texts(rag_env):
+    rag_env.script(ModelRole.PRIVATE_DATA, [ContextGrade(sufficient=True, reason="ok"),
+                                            AIMessage("A [1].")])
+    res = await rag_env.run(simple_legal_request(use_translation=False))
+    assert res.contexts and len(res.contexts) == len(res.trace.fused)
