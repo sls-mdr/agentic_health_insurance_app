@@ -192,3 +192,41 @@ async def count_all_callbacks(person_id: str) -> int:
             CallbackRequest.person_id == person_id))
     await engine.dispose()
     return int(n or 0)
+
+
+@pytest.fixture
+def api(settings):
+    import httpx
+
+    with httpx.Client(base_url=settings.api_base_url, timeout=180) as client:
+        yield client
+
+
+def care_flow_until_pending(api):
+    """Real-model care flow for P005 up to the callback confirmation."""
+    from tests.end_to_end.conftest import answer_until_done, chat, new_session
+
+    s = new_session(api, "P005")
+    r = chat(api, s, "Ich frage für meine Mutter. Sie braucht Hilfe beim Waschen, hat keinen "
+                     "Pflegegrad und lebt allein zu Hause. Was kann ich tun?")
+    r = answer_until_done(api, s, r, replies={
+        "care_role": "Ich frage für meine Mutter.",
+        "support_need": "Sie braucht Hilfe beim Waschen.",
+        "has_care_level": "Sie hat keinen Pflegegrad.",
+        "living_situation": "Sie lebt allein zu Hause."})
+    r = chat(api, s, "Ja, ich hätte gern einen Rückruf zur Pflegeberatung.")
+    assert r.pending_confirmation and r.pending_confirmation.kind == "action", r.answer
+    return s, r.pending_confirmation.confirmation_id
+
+
+async def count_callbacks_with_key(key: str) -> int:
+    from sqlalchemy import func, select
+
+    from data_access.models import CallbackRequest
+
+    engine = make_engine(_db_url())
+    async with make_session_factory(engine)() as s:
+        n = await s.scalar(select(func.count()).select_from(CallbackRequest).where(
+            CallbackRequest.idempotency_key == key))
+    await engine.dispose()
+    return int(n or 0)
