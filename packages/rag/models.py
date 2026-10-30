@@ -1,5 +1,7 @@
 """RAG result models shared with the API contract (pipeline arrives in M2)."""
 
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -30,3 +32,30 @@ class RagTrace(BaseModel):
     fused: list[HitView]
     grade_sufficient: bool
     grade_reason: str
+
+
+class ChunkMetadata(BaseModel):
+    chunk_id: str
+    collection: str
+    source: str
+    url: str
+    title: str
+    section: str
+    as_of: str
+    lang: str = "de"
+    doc_type: Literal["law", "info", "leaflet"]
+    embedding_model: str
+    content_hash: str
+
+
+class Chunk(BaseModel):
+    id: str
+    text: str
+    metadata: ChunkMetadata
+
+
+class Hit(BaseModel):
+    chunk_id: str
+    text: str
+    metadata: ChunkMetadata
+    score: float  # 1 - cosine distance
