@@ -275,3 +275,74 @@ async def care_env_offered(graph_env):
 @pytest.fixture
 async def care_env_offered_kafka_down(care_env_offered):
     return care_env_offered
+
+
+class NoticeEnv:
+    """P003 notice flows. run() scripts the router (notice) plus queued PRIVATE outputs."""
+
+    def __init__(self, env) -> None:
+        from tests.fakes import FakeKnowledgeStore
+
+        self.env = env
+        env.deps.store = FakeKnowledgeStore()
+        self._private: list = []
+        self.person = "P003"
+
+    def script_extract(self, content) -> None:
+        self._private.append(content)
+
+    def script_private(self, *outputs) -> None:
+        self._private.extend(outputs)
+
+    async def run(self, text: str, document_id: str | None = "D-P003-1", **kw):
+        from agent_graphs.nodes.route_intent import RouteDecision
+        from domain import Intent
+        from model_gateway import ModelRole
+
+        self.env.script(ModelRole.PRIVATE_DATA, [
+            RouteDecision(intent=Intent.NOTICE_OBJECTION, confidence=0.9), *self._private])
+        self._private = []
+        return await self.env.run(text, person=self.person, document_id=document_id, **kw)
+
+    async def resume(self, confirmation_id: str, decision: str, corrections=None):
+        from model_gateway import ModelRole
+
+        self.env.script(ModelRole.PRIVATE_DATA, self._private)
+        self._private = []
+        return await self.env.resume(confirmation_id, decision, corrections=corrections,
+                                     person=self.person)
+
+    async def resume_with(self, decision: str, corrections=None):
+        state = (await self.env.graph.aget_state(
+            {"configurable": {"thread_id": "conv-1"}})).values
+        return await self.resume(state["pending"]["confirmation_id"], decision, corrections)
+
+    def calls_by_role(self):
+        return {role: len(f.calls) for role, f in self.env.fakes.items() if f.calls}
+
+    def __getattr__(self, name):
+        return getattr(self.env, name)
+
+
+def notice_content(**kw):
+    from datetime import date
+
+    from domain.notice import NoticeContent
+
+    base = dict(is_notice=True, subject="Hilfsmittel", issuer="Fiktive Kasse",
+                decision="Ablehnung Rollator", reasoning="nicht notwendig",
+                notice_date=date(2026, 10, 12), dispatch_date=None, received_date=None,
+                legal_remedy_text="… einen Monat …", legal_remedy_status="present")
+    return NoticeContent(**{**base, **kw})
+
+
+@pytest.fixture
+async def notice_env(graph_env):
+    return NoticeEnv(graph_env)
+
+
+@pytest.fixture
+async def notice_env_in_review(notice_env):
+    notice_env.script_extract(notice_content())
+    await notice_env.run("Bitte erkläre den Bescheid")
+    return notice_env

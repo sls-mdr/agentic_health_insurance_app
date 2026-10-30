@@ -41,7 +41,13 @@ STEP_LABELS: dict[str, str] = {
     "route_intent": "Anliegen wird erkannt",
     "benefit_history": "Leistungen werden abgefragt",
     "care_guidance": "Pflegeberatung",
-    "care_rag": "Pflegewissen wird durchsucht",
+    "care_collect": "Ihre Situation wird erfasst",
+    "care_rag_answer": "Pflegewissen wird durchsucht",
+    "care_offer": "Rückruf wird angeboten",
+    "care_callback": "Rückruf wird vorbereitet",
+    "notice_objection": "Bescheid",
+    "notice_start": "Bescheid wird gelesen",
+    "notice_after_review": "Ihre Angaben werden übernommen",
     "answer_with_tools": "Leistungsdaten werden ausgewertet",
     "fallback": "Antwort wird vorbereitet",
     "prepare_confirmation": "Bestätigung wird vorbereitet",
@@ -278,8 +284,10 @@ def _pending_confirmation(snapshot: Any) -> Confirmation | None:
     pending = snapshot.values.get("pending")
     if not pending or "await_confirmation" not in snapshot.next:
         return None
+    internal = {"return_to", "on_reject"}  # routing hints, not for the person
+    data = {k: v for k, v in (pending.get("data") or {}).items() if k not in internal}
     return Confirmation(confirmation_id=pending["confirmation_id"], kind=pending["kind"],
-                        summary=pending["summary"], data=pending.get("data") or {})
+                        summary=pending["summary"], data=data)
 
 
 def _steps_from_chunk(mode: str, data: Any, duration_ms: int) -> list[GraphStep]:

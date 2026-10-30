@@ -17,6 +17,7 @@ from agent_graphs.runtime import GraphDeps, TurnContext
 from agent_graphs.state import MainState
 from agent_graphs.subgraphs.benefit_history import build_benefit_subgraph
 from agent_graphs.subgraphs.care_guidance import build_care_subgraph
+from agent_graphs.subgraphs.notice_objection import build_notice_subgraph, notice_after_review
 from domain import Intent
 
 
@@ -32,6 +33,8 @@ def _after_route(state: MainState) -> str:
         return "benefit_history"
     if state.get("intent") == Intent.CARE_GUIDANCE.value:
         return "care_guidance"
+    if state.get("intent") == Intent.NOTICE_OBJECTION.value:
+        return "notice_objection"
     return "fallback"
 
 
@@ -51,6 +54,8 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_node("route_intent", guard_node(route_intent))
     g.add_node("benefit_history", build_benefit_subgraph())
     g.add_node("care_guidance", build_care_subgraph())
+    g.add_node("notice_objection", build_notice_subgraph())
+    g.add_node("notice_after_review", guard_node(notice_after_review))
     g.add_node("fallback", fallback)
     g.add_node("prepare_confirmation", prepare_confirmation)
     g.add_node("await_confirmation", await_confirmation)
@@ -64,14 +69,18 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
                             {"finalize": "finalize", "next": "route_intent"})
     g.add_conditional_edges("route_intent", _after_route,
                             {"benefit_history": "benefit_history", "care_guidance": "care_guidance",
+                             "notice_objection": "notice_objection",
                              "fallback": "fallback", "finalize": "finalize"})
-    for use_case_node in ("benefit_history", "care_guidance"):
+    for use_case_node in ("benefit_history", "care_guidance", "notice_objection",
+                          "notice_after_review"):
         g.add_conditional_edges(use_case_node, _after_use_case,
                                 {"prepare_confirmation": "prepare_confirmation",
                                  "finalize": "finalize"})
     g.add_edge("prepare_confirmation", "await_confirmation")
     g.add_edge("await_confirmation", "execute_confirmed")
-    g.add_conditional_edges("execute_confirmed", after_execute, {"finalize": "finalize"})
+    g.add_conditional_edges("execute_confirmed", after_execute,
+                            {"finalize": "finalize",
+                             "notice_after_review": "notice_after_review"})
     g.add_edge("fallback", "finalize")
     g.add_edge("finalize", END)
     return g.compile(checkpointer=checkpointer)

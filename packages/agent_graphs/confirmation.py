@@ -43,7 +43,7 @@ async def execute_confirmed(state: MainState, runtime: Runtime[TurnContext]) -> 
         return {**done, "answer": t("confirm.stale")}
     if decision.get("decision") != "approve":
         await turn.emit("action.confirmation.rejected", {"reason": "customer"}, **common)
-        return {**done, "answer": t("confirm.rejected")}
+        return {**done, "answer": t(pending.data.get("on_reject") or "confirm.rejected")}
 
     await turn.emit("action.confirmation.granted", {"kind": pending.kind}, **common)
     if pending.kind == "data_review":

@@ -72,6 +72,12 @@
     "callback_done": "Ihr Rückruf ist angefragt. {name} meldet sich bei Ihnen."
   },
   "notice": {
-    "unreadable": "Diese Datei kann ich nicht lesen. Bitte laden Sie eine PDF-Datei mit Text oder eine Textdatei hoch. Gescannte Bilder ohne Text kann ich nicht auswerten."
+    "unreadable": "Diese Datei kann ich nicht lesen. Bitte laden Sie eine PDF-Datei mit Text oder eine Textdatei hoch. Gescannte Bilder ohne Text kann ich nicht auswerten.",
+    "select_document": "Bitte wählen Sie links einen Bescheid aus oder laden Sie einen hoch. Dann erkläre ich ihn Ihnen.",
+    "not_a_notice": "Das ausgewählte Dokument sieht nicht wie ein Bescheid aus. Ich kann es deshalb nicht erklären und keine Frist berechnen.",
+    "not_found": "Diesen Bescheid finde ich nicht in Ihren Unterlagen. Bitte wählen Sie einen Ihrer Bescheide aus.",
+    "review_summary": "Bitte prüfen Sie die Angaben aus Ihrem Bescheid. Korrigieren Sie sie bei Bedarf.",
+    "review_rejected": "In Ordnung. Ich verwende die Angaben nicht. Sie können den Bescheid erneut auswählen.",
+    "review_done": "Danke, ich habe Ihre Angaben übernommen."
   }
 }
