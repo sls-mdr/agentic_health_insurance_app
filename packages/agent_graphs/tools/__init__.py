@@ -1,11 +1,16 @@
 from agent_graphs.tools.benefits import get_benefit_history_impl
 from agent_graphs.tools.care import find_contact_point_impl, request_callback_impl
 from agent_graphs.tools.knowledge import search_health_info_impl
-from agent_graphs.tools.notice import extract_notice_content_impl
+from agent_graphs.tools.notice import (
+    calculate_deadline_impl,
+    extract_notice_content_impl,
+    search_legal_knowledge_impl,
+)
 from tool_contracts import ToolRegistry
 from tool_contracts.benefits import BENEFIT_HISTORY_SPEC
 from tool_contracts.care import FIND_CONTACT_POINT_SPEC, REQUEST_CALLBACK_SPEC
 from tool_contracts.knowledge import SEARCH_HEALTH_INFO_SPEC
+from tool_contracts.legal import CALCULATE_DEADLINE_SPEC, SEARCH_LEGAL_SPEC
 from tool_contracts.notice import EXTRACT_NOTICE_SPEC
 
 
@@ -17,4 +22,6 @@ def build_tool_registry() -> ToolRegistry:
     registry.register(FIND_CONTACT_POINT_SPEC, find_contact_point_impl)
     registry.register(REQUEST_CALLBACK_SPEC, request_callback_impl)
     registry.register(EXTRACT_NOTICE_SPEC, extract_notice_content_impl)
+    registry.register(CALCULATE_DEADLINE_SPEC, calculate_deadline_impl)
+    registry.register(SEARCH_LEGAL_SPEC, search_legal_knowledge_impl)
     return registry

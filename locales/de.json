@@ -18,7 +18,8 @@
     "write_failed": "Ich konnte Ihre Anfrage gerade nicht speichern. Es wurde nichts angelegt. Bitte versuchen Sie es später noch einmal."
   },
   "disclaimer": {
-    "general": "Alle Daten sind fiktiv. Diese App stellt keine Diagnosen, gibt keine individuelle Behandlungsempfehlung und keine Rechtsberatung."
+    "general": "Alle Daten sind fiktiv. Diese App stellt keine Diagnosen, gibt keine individuelle Behandlungsempfehlung und keine Rechtsberatung.",
+    "legal": "Hinweis: Diese Erklärung ist keine Rechtsberatung. Alle Daten sind fiktiv."
   },
   "confirm": {
     "question": "Bitte bestätigen Sie diese Aktion:",
@@ -78,6 +79,10 @@
     "not_found": "Diesen Bescheid finde ich nicht in Ihren Unterlagen. Bitte wählen Sie einen Ihrer Bescheide aus.",
     "review_summary": "Bitte prüfen Sie die Angaben aus Ihrem Bescheid. Korrigieren Sie sie bei Bedarf.",
     "review_rejected": "In Ordnung. Ich verwende die Angaben nicht. Sie können den Bescheid erneut auswählen.",
-    "review_done": "Danke, ich habe Ihre Angaben übernommen."
+    "review_done": "Danke, ich habe Ihre Angaben übernommen.",
+    "offer_objection": "Möchten Sie Widerspruch einlegen? Dann nennen Sie mir Ihre Gründe. Ich erstelle daraus einen Entwurf, den Sie prüfen und bestätigen.",
+    "deadline_calculated": "Ihre Widerspruchsfrist endet voraussichtlich am {date} ({rule}). Den Rechenweg finden Sie unter „Tool-Ergebnisse“. Legen Sie den Widerspruch möglichst früher ein.",
+    "deadline_legal_remedy_unclear": "Ein verlässliches Fristende kann ich nicht nennen, weil die Rechtsbehelfsbelehrung unklar ist. Lassen Sie die Frist bitte prüfen und legen Sie den Widerspruch so früh wie möglich ein.",
+    "deadline_no_start_date": "Ein Fristende kann ich nicht berechnen, weil das Datum der Zustellung fehlt. Ergänzen Sie bitte das Zugangs- oder Absendedatum."
   }
 }

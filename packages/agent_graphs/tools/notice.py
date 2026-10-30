@@ -3,11 +3,15 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from agent_graphs.prompts import NOTICE_EXTRACT
 from data_access import DocumentRepository
 from domain import UseCase
+from domain.deadlines import DeadlineInput, DeadlineResult, calculate_deadline
 from domain.documents import MIN_TEXT_CHARS
 from domain.notice import NoticeContent
+from event_contracts import emit
 from model_gateway import GatewayError
 from model_gateway.policy import role_for
+from rag.models import Source
 from tool_contracts import ToolCallContext, ToolError
+from tool_contracts.knowledge import SearchKnowledgeInput, SearchKnowledgeOutput
 from tool_contracts.notice import ExtractNoticeInput
 
 
@@ -28,3 +32,23 @@ async def extract_notice_content_impl(args: ExtractNoticeInput,
             purpose="extract", usage=usage)
     except GatewayError as exc:
         raise ToolError("model_unavailable") from exc
+
+
+async def calculate_deadline_impl(args: DeadlineInput, ctx: ToolCallContext) -> DeadlineResult:
+    result = calculate_deadline(args)
+    await emit(ctx.events, ctx.publisher, "deadline.calculated",
+               {"status": result.status, "rule": result.rule, "reason": result.reason},
+               actor_type="tool", data_classification="internal", tool_name="calculate_deadline")
+    return result
+
+
+async def search_legal_knowledge_impl(args: SearchKnowledgeInput,
+                                      ctx: ToolCallContext) -> SearchKnowledgeOutput:
+    store = ctx.extras.get("store")
+    if store is None:
+        raise ToolError("store_unavailable")
+    hits = await store.query("legal_knowledge", args.query, 4, where={"lang": "de"})
+    return SearchKnowledgeOutput(sources=[
+        Source(number=i, title=h.metadata.title, url=h.metadata.url, excerpt=h.text[:300],
+               score=h.score, as_of=h.metadata.as_of, collection=h.metadata.collection,
+               section=h.metadata.section) for i, h in enumerate(hits, start=1)])

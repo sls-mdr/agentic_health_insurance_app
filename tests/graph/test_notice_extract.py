@@ -2,7 +2,7 @@ import pytest
 
 from domain.notice import NoticeContent
 from domain.texts import t
-from tests.graph.conftest import notice_content
+from tests.graph.conftest import notice_content, script_notice_rag
 
 pytestmark = pytest.mark.graph
 
@@ -34,6 +34,7 @@ async def test_non_notice_document_stops_flow(notice_env):
 
 
 async def test_corrections_applied(notice_env_in_review):
+    script_notice_rag(notice_env_in_review)
     out = await notice_env_in_review.resume_with("approve",
                                                  corrections={"received_date": "2026-10-16"})
     assert out["notice"]["confirmed"]["received_date"] == "2026-10-16"

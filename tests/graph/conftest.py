@@ -346,3 +346,57 @@ async def notice_env_in_review(notice_env):
     notice_env.script_extract(notice_content())
     await notice_env.run("Bitte erkläre den Bescheid")
     return notice_env
+
+
+NOTICE_ANSWER = ("### Entscheidung\nDie Kasse lehnt den Rollator ab [1].\n\n"
+                 "### Begründung\nSie hält ihn für nicht notwendig [1].\n\n"
+                 "### Nächste Schritte\nSie können Widerspruch einlegen [1].")
+
+
+def script_notice_rag(env: NoticeEnv, answer: str = NOTICE_ANSWER) -> None:
+    from langchain_core.messages import AIMessage
+
+    from rag.graph import ContextGrade, QueryVariants
+
+    env.script_private(QueryVariants(variants=["Widerspruch Hilfsmittel", "Frist", "§ 84 SGG"],
+                                     step_back="Rechtsbehelfe"),
+                       ContextGrade(sufficient=True, reason="ok"), AIMessage(answer))
+
+
+class ConfirmedNoticeEnv(NoticeEnv):
+    def __init__(self, env, content, answer: str = NOTICE_ANSWER) -> None:
+        super().__init__(env)
+        self.content = content
+        self.answer = answer
+
+    async def prepare(self) -> None:
+        self.script_extract(self.content)
+        await self.run("Bitte erkläre den Bescheid")
+
+    async def continue_after_review(self, corrections=None):
+        script_notice_rag(self, self.answer)
+        return await self.resume_with("approve", corrections)
+
+
+async def _confirmed(graph_env, answer=NOTICE_ANSWER, **content_kw):
+    from datetime import date
+
+    env = ConfirmedNoticeEnv(graph_env, notice_content(notice_date=date(2026, 3, 2),
+                                                       **content_kw), answer)
+    await env.prepare()
+    return env
+
+
+@pytest.fixture
+async def notice_env_confirmed(graph_env):
+    return await _confirmed(graph_env)
+
+
+@pytest.fixture
+async def notice_env_confirmed_unclear(graph_env):
+    return await _confirmed(graph_env, legal_remedy_status="unclear")
+
+
+@pytest.fixture
+async def notice_env_confirmed_model_lies(graph_env):
+    return await _confirmed(graph_env, answer=NOTICE_ANSWER + "\n\n### Frist\n01.01.2030")
