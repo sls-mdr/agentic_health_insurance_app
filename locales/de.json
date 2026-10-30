@@ -91,5 +91,40 @@
   },
   "benefits": {
     "none_in_period": "Für den Zeitraum vom {start} bis {end} habe ich keine Leistungen in Ihren Daten gefunden."
+  },
+  "help": {
+    "benefit_history": {
+      "title": "Leistungen anzeigen",
+      "description": "Ich zeige Ihnen, welche Leistungen Ihre Kasse in einem Zeitraum für Sie abgerechnet hat."
+    },
+    "notice_objection": {
+      "title": "Bescheid und Widerspruch",
+      "description": "Ich erkläre einen Bescheid, berechne die Widerspruchsfrist und erstelle auf Wunsch einen Entwurf."
+    },
+    "care_guidance": {
+      "title": "Pflege-Lotse",
+      "description": "Ich helfe bei Fragen zur Pflege, zeige nächste Schritte und vermittle einen Rückruf."
+    },
+    "examples": {
+      "benefit_history": {
+        "1": "Welche Leistungen hatte ich letztes Jahr?",
+        "2": "Zeig mir meine Arztbesuche seit März.",
+        "3": "Wie viel hat meine Physiotherapie 2025 gekostet?"
+      },
+      "notice_objection": {
+        "1": "Bitte erkläre mir meinen Bescheid.",
+        "2": "Bis wann kann ich Widerspruch einlegen?",
+        "3": "Ich möchte Widerspruch einlegen."
+      },
+      "care_guidance": {
+        "1": "Meine Mutter kommt allein nicht mehr zurecht. Was kann ich tun?",
+        "2": "Wie beantrage ich einen Pflegegrad?",
+        "3": "Ich pflege meinen Vater und bin erschöpft."
+      }
+    },
+    "later": {
+      "title": "Kommt später",
+      "items": "Termine buchen, Krankenhäuser und Zweitmeinung, Stammdaten ändern, Gesundheitsberatung zu Beschwerden"
+    }
   }
 }

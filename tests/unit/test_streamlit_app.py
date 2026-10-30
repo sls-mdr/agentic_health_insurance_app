@@ -96,3 +96,13 @@ def test_selected_notice_is_sent_with_chat(monkeypatch):
     notice_box.set_value("D-P001-1").run()
     at.chat_input[0].set_value("Erkläre meinen Bescheid").run()
     assert not at.exception and client.chat_requests[-1].document_id == "D-P001-1"
+
+
+def test_help_example_is_sent_as_message(monkeypatch):
+    client = FakeApiClient(answer="Antwort")
+    monkeypatch.setattr("streamlit_ui.app.get_client", lambda: client)
+    at = AppTest.from_file(APP).run()
+    example = next(b for b in at.sidebar.button if b.label.startswith("Welche Leistungen"))
+    example.click().run()
+    assert not at.exception
+    assert client.chat_requests[-1].message == example.label

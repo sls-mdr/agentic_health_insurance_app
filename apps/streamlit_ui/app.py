@@ -14,6 +14,7 @@ from orchestrator_api.contracts import (
 from streamlit_ui.api_client import ApiClient
 from streamlit_ui.views.chat import render_assistant, render_history
 from streamlit_ui.views.costs import render_session_costs
+from streamlit_ui.views.help import render_help
 from streamlit_ui.views.steps import step_line
 
 
@@ -111,10 +112,12 @@ def main() -> None:
     client = get_client()
     person = _select_profile(client)
     document_id = _select_document(client, person)
+    render_help()
     render_history(st.session_state["history"])
     _handle_confirmation(client, person)
 
-    if prompt := st.chat_input("Ihre Frage"):
+    typed = st.chat_input("Ihre Frage")
+    if prompt := typed or st.session_state.pop("queued_message", None):
         with st.chat_message("user"):
             st.markdown(prompt)
         final = _consume(client.stream_chat(ChatRequest(
