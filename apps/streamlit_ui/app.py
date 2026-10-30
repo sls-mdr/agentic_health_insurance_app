@@ -13,6 +13,7 @@ from orchestrator_api.contracts import (
 )
 from streamlit_ui.api_client import ApiClient
 from streamlit_ui.views.chat import render_assistant, render_history
+from streamlit_ui.views.costs import render_session_costs
 from streamlit_ui.views.steps import step_line
 
 
@@ -121,6 +122,7 @@ def main() -> None:
             insured_person_id=person, message=prompt, document_id=document_id)))
         _show_and_store(prompt, final)
 
+    render_session_costs([r for _, r in st.session_state["history"]])
     st.caption(t("disclaimer.general"))
 
 
