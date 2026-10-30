@@ -16,6 +16,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field
 
+from agent_graphs.prompts import wrap_user
 from agent_graphs.runtime import TurnContext
 from domain import UseCase
 from domain.texts import t
@@ -98,7 +99,8 @@ async def contextualize(state: RagState, runtime: Runtime[TurnContext]) -> dict:
         out = await turn.gateway.structured(
             role_for(req.use_case, "rag_contextualize"), StandaloneQuestion,
             [SystemMessage(prompts.CONTEXTUALIZE),
-             HumanMessage(f"Verlauf:\n{history}\n\nLetzte Frage: {req.question}")],
+             HumanMessage(f"Verlauf:\n{wrap_user(history)}\n\n"
+                          f"Letzte Frage: {wrap_user(req.question)}")],
             purpose="rag_contextualize", usage=turn.usage)
         standalone = out.question
     await turn.emit("rag.query.rewritten",
@@ -119,7 +121,7 @@ async def translate_query(state: RagState, runtime: Runtime[TurnContext]) -> dic
             role_for(req.use_case, "rag_translate"), QueryVariants,
             [SystemMessage(prompts.TRANSLATE.format(
                 step_back_rule=prompts.STEP_BACK_LEGAL if legal else prompts.NO_STEP_BACK)),
-             HumanMessage(state["standalone"])],
+             HumanMessage(wrap_user(state["standalone"]))],
             purpose="rag_translate", usage=turn.usage)
         variants, step_back = out.variants, (out.step_back if legal else None)
     _write("translate_query", {"variants": variants, "step_back": step_back})
@@ -186,7 +188,8 @@ async def grade_context(state: RagState, runtime: Runtime[TurnContext]) -> dict:
         grade = await turn.gateway.structured(
             role_for(req.use_case, "rag_grade"), ContextGrade,
             [SystemMessage(prompts.GRADE),
-             HumanMessage(f"Frage: {state['standalone']}\n\n{_source_blocks(state)}")],
+             HumanMessage(f"Frage: {wrap_user(state['standalone'])}\n\n"
+                          f"{_source_blocks(state)}")],
             purpose="rag_grade", usage=turn.usage)
         sufficient, reason = grade.sufficient, grade.reason
     await turn.emit("rag.context.graded", {"sufficient": sufficient},
@@ -202,7 +205,7 @@ async def answer_with_citations(state: RagState, runtime: Runtime[TurnContext]) 
     msg = await turn.gateway.complete(role, [
         SystemMessage(prompts.ANSWER.format(instructions=req.answer_instructions)),
         HumanMessage(f"{_source_blocks(state)}\n\n<facts>\n{facts}\n</facts>\n\n"
-                     f"Frage: {state['standalone']}")],
+                     f"Frage: {wrap_user(state['standalone'])}")],
         purpose="rag_answer", usage=turn.usage)
     sources = [Source.model_validate(s) for s in state["sources"]]
     check = validate_citations(str(msg.content), sources)

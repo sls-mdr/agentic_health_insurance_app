@@ -5,6 +5,7 @@ from uuid import uuid4
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel
 
+from agent_graphs.prompts import delimit_user_messages
 from agent_graphs.runtime import TurnContext
 from domain import UseCase
 from domain.texts import t
@@ -79,7 +80,7 @@ async def run_tool_agent(*, turn: TurnContext, use_case: UseCase, system_prompt:
     names = sorted(POLICIES[use_case].allowed_tools & registered)
     tools = deps.tools.openai_tools(names)
     role = role_for(use_case, "answer")
-    convo: list[BaseMessage] = [SystemMessage(system_prompt), *messages]
+    convo: list[BaseMessage] = [SystemMessage(system_prompt), *delimit_user_messages(messages)]
     results: list[ToolResult] = []
     invalid_calls = 0
     ctx = tool_context(turn, {"insured_person_id": insured_person_id,

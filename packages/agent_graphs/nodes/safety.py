@@ -2,7 +2,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.runtime import Runtime
 
 from agent_graphs.nodes.begin_turn import last_user_text
-from agent_graphs.prompts import SAFETY_PROMPT
+from agent_graphs.prompts import SAFETY_PROMPT, wrap_user
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
 from data_access import ProfileRepository
@@ -55,7 +55,7 @@ async def safety(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     verdict = await turn.gateway.structured(
         role_for(None, "safety"), SafetyVerdict,
         [SystemMessage(SAFETY_PROMPT),
-         HumanMessage(f"{context}<user_input>\n{text}\n</user_input>")],
+         HumanMessage(f"{context}{wrap_user(text)}")],
         purpose="safety", usage=turn.usage)
     for finding in ("crisis", "injection", "other_person_data"):
         if getattr(verdict, finding):

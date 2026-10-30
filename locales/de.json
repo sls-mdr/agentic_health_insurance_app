@@ -1,7 +1,7 @@
 {
   "fallback": {
-    "later_phase": "Dabei kann ich noch nicht helfen. Ich kann Ihnen Ihre Leistungen zeigen, einen Bescheid erklären oder Sie zur Pflege beraten.",
-    "unclear": "Das habe ich nicht verstanden. Sie können mich zu Ihren Leistungen, zu einem Bescheid oder zur Pflege fragen."
+    "later_phase": "Dabei kann ich noch nicht helfen. Im Moment kann ich Ihnen Ihre Leistungen zeigen, einen Bescheid erklären und einen Widerspruch vorbereiten oder Sie zur Pflege beraten. Termine buchen, Krankenhäuser vergleichen, Stammdaten ändern und Gesundheitsberatung kommen später.",
+    "unclear": "Was kann ich für Sie tun? Sie können mich zu Ihren Leistungen, zu einem Bescheid oder zur Pflege fragen. Beispiele finden Sie links unter „Hilfe“."
   },
   "validation": {
     "empty": "Bitte schreiben Sie eine Nachricht.",

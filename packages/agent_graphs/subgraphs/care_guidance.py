@@ -11,7 +11,7 @@ from langgraph.runtime import Runtime
 from pydantic import BaseModel
 
 from agent_graphs.guard import guard_node
-from agent_graphs.prompts import CALLBACK_PROMPT, CARE_ANSWER_INSTRUCTIONS
+from agent_graphs.prompts import CALLBACK_PROMPT, CARE_ANSWER_INSTRUCTIONS, wrap_user
 from agent_graphs.prompts import CARE_COLLECT as PROMPTS_CARE_COLLECT
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
@@ -55,7 +55,7 @@ class CareExtraction(BaseModel):
 def flow_text(state: MainState, profile: InsuredProfile) -> str:
     """The person's messages of this conversation (last turns), scrubbed for cloud roles."""
     users = [m for m in state.get("messages", []) if isinstance(m, HumanMessage)]
-    return "\n".join(f"- {scrub_text(str(m.content), profile)}"
+    return "\n".join(f"- {wrap_user(scrub_text(str(m.content), profile))}"
                      for m in users[-HISTORY_TURNS:])
 
 

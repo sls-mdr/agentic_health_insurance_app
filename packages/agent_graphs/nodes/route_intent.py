@@ -2,7 +2,7 @@ from langchain_core.messages import SystemMessage
 from langgraph.runtime import Runtime
 from pydantic import BaseModel, Field
 
-from agent_graphs.prompts import ROUTE_PROMPT
+from agent_graphs.prompts import ROUTE_PROMPT, delimit_user_messages
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
 from domain import Intent
@@ -39,7 +39,7 @@ def apply_sticky_rule(decision: RouteDecision, active: str | None,
 async def route_intent(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     turn = runtime.context
     active, awaiting = state.get("active_use_case"), bool(state.get("awaiting_input"))
-    history = state.get("messages", [])[-HISTORY_WINDOW:]
+    history = delimit_user_messages(state.get("messages", [])[-HISTORY_WINDOW:])
     flow = SystemMessage(f"active_use_case: {active or 'none'}; awaiting_input: {awaiting}")
     decision = await turn.gateway.structured(
         role_for(None, "route"), RouteDecision, [SystemMessage(ROUTE_PROMPT), flow, *history],

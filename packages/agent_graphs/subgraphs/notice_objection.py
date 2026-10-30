@@ -15,7 +15,7 @@ from langgraph.runtime import Runtime
 from pydantic import BaseModel
 
 from agent_graphs.guard import guard_node
-from agent_graphs.prompts import NOTICE_EXPLAIN_INSTRUCTIONS, REASONS_PROMPT
+from agent_graphs.prompts import NOTICE_EXPLAIN_INSTRUCTIONS, REASONS_PROMPT, wrap_user
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
 from agent_graphs.tool_agent import PendingAction, tool_context
@@ -170,7 +170,7 @@ async def collect_reasons(state: MainState, runtime: Runtime[TurnContext]) -> di
         [SystemMessage(REASONS_PROMPT),
          HumanMessage(f"Bescheid: {(notice.get('content') or {}).get('decision')}\n"
                       f"Bisher genannte Gründe: {known}\nNachrichten:\n"
-                      + "\n".join(f"- {m.content}" for m in users))],
+                      + "\n".join(f"- {wrap_user(str(m.content))}" for m in users))],
         purpose="reasons", usage=turn.usage)
     reasons = list(dict.fromkeys([*known, *[r.strip() for r in out.reasons if r.strip()]]))
     notice.update(reasons=reasons, reason_rounds=rounds)
