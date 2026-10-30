@@ -87,3 +87,13 @@ def event_types_for(session: dict, timeout_s: float = 10) -> list[str]:
 
     events = asyncio.run(read_events(Settings(), [t.value for t in Topic], timeout_s))
     return [e.event_type for e in events if e.conversation_id == session["conversation_id"]]
+
+
+def first_notice(api, session: dict) -> str:
+    docs = api.get(f"/sessions/{session['session_id']}/documents").json()
+    return next(d["id"] for d in docs if d["kind"] == "notice")
+
+
+def notice_titled(api, session: dict, needle: str) -> str:
+    docs = api.get(f"/sessions/{session['session_id']}/documents").json()
+    return next(d["id"] for d in docs if needle in d["title"])

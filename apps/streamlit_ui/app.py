@@ -94,13 +94,13 @@ def _handle_confirmation(client, person: str) -> None:
     request = st.session_state.pop("confirm_request", None)
     if request is None:
         return
-    confirmation_id, decision = request
+    confirmation_id, decision, corrections = request
     label = "Bestätigen" if decision == "approve" else "Ablehnen"
     with st.chat_message("user"):
         st.markdown(label)
     final = _consume(client.stream_confirm(ConfirmRequest(
         session_id=st.session_state["session"].session_id, insured_person_id=person,
-        confirmation_id=confirmation_id, decision=decision)))
+        confirmation_id=confirmation_id, decision=decision, corrections=corrections)))
     _show_and_store(label, final)
 
 

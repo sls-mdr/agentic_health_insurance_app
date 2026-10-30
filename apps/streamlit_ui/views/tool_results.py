@@ -8,7 +8,28 @@ LABELS = {
     "find_contact_point": "Anlaufstellen",
     "request_callback": "Rückruf",
     "search_verified_health_information": "Gefundene Informationen",
+    "calculate_deadline": "Fristberechnung (Rechenweg)",
+    "extract_notice_content": "Angaben aus dem Bescheid",
+    "create_objection_draft": "Widerspruchsentwurf",
 }
+
+REASONS = {"legal_remedy_unclear": "die Rechtsbehelfsbelehrung ist unklar",
+           "no_start_date": "das Datum der Zustellung fehlt"}
+
+
+def _render_deadline(facts: dict) -> None:
+    steps = facts.get("steps") or []
+    if steps:
+        st.markdown("\n".join(f"{i}. {s['label']}: {s['value']}"
+                               for i, s in enumerate(steps, start=1)))
+    if facts.get("status") == "calculated" and facts.get("deadline"):
+        from datetime import date
+
+        end = date.fromisoformat(facts["deadline"]).strftime("%d.%m.%Y")
+        st.markdown(f"**Fristende: {end}** ({facts.get('rule')})")
+    else:
+        st.markdown(f"**Fristende: nicht sicher bestimmbar** – "
+                    f"{REASONS.get(facts.get('reason'), 'Angaben fehlen')}")
 
 
 def _table(result: ToolResult) -> list[dict] | None:
@@ -30,6 +51,9 @@ def render_tool_results(results: list[ToolResult]) -> None:
     with st.expander("Tool-Ergebnisse"):
         for r in results:
             st.caption(f"{LABELS.get(r.tool_name, r.tool_name)} – {r.status}")
+            if r.tool_name == "calculate_deadline" and r.status == "success":
+                _render_deadline(r.facts)
+                continue
             rows = _table(r) if r.status == "success" and r.display == "table" else None
             if rows:
                 st.dataframe(rows, hide_index=True)
