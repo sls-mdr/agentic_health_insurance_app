@@ -95,7 +95,19 @@ services:
       timeout: 3s
       retries: 20
 
-  # streamlit-ui: enabled in Task 0.9
+  streamlit-ui:
+    image: kk-app:local
+    command: ["streamlit", "run", "apps/streamlit_ui/app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true", "--browser.gatherUsageStats=false"]
+    environment:
+      API_BASE_URL: http://orchestrator-api:8000
+    ports: ["8501:8501"]
+    depends_on:
+      orchestrator-api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
 volumes:
   pgdata:

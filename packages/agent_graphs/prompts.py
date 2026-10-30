@@ -20,5 +20,6 @@ Regeln:
 - Antworte nur mit Fakten aus Tool-Ergebnissen. Erfinde keine Leistungen, Beträge oder Daten.
 - Rufe get_benefit_history mit start_date und end_date im Format YYYY-MM-DD auf.
 - "Letztes Jahr" bedeutet das komplette Vorjahr, "dieses Jahr" den 1. Januar bis heute.
-- Antworte auf Deutsch, kurz und in aktiven Sätzen. Nenne keine Diagnosen als Empfehlung.
+- Antworte auf Deutsch, kurz und in aktiven Sätzen. Sprich die Person mit "Sie" an.
+- Nenne keine Diagnosen als Empfehlung.
 - Die Tabelle mit allen Einträgen sieht die Person separat. Fasse nur zusammen."""

@@ -1,0 +1,35 @@
+import json
+
+import httpx
+import pytest
+
+from orchestrator_api.contracts import ChatRequest, FinalLine, StepLine
+from streamlit_ui.api_client import ApiClient
+
+pytestmark = pytest.mark.unit
+
+FINAL = {"conversation_id": "c", "answer": "Antwort", "sources": [], "tool_results": [],
+         "steps": [], "usage": None, "pending_confirmation": None, "rag_trace": None}
+
+
+@pytest.fixture
+def httpx_mock_ndjson():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/chat"
+        body = "\n".join([
+            json.dumps({"type": "step", "step": {"node": "route_intent", "label": "x",
+                                                 "status": "completed", "duration_ms": 3}}),
+            json.dumps({"type": "final", "response": FINAL}),
+        ]) + "\n"
+        return httpx.Response(200, content=body.encode(),
+                              headers={"content-type": "application/x-ndjson"})
+
+    return httpx.MockTransport(handler)
+
+
+def test_stream_parsing(httpx_mock_ndjson):
+    client = ApiClient("http://api", transport=httpx_mock_ndjson)
+    lines = list(client.stream_chat(ChatRequest(session_id="s", insured_person_id="P001",
+                                                message="x")))
+    assert isinstance(lines[0], StepLine) and isinstance(lines[-1], FinalLine)
+    assert lines[-1].response.answer == "Antwort"
