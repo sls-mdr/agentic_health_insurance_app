@@ -119,3 +119,32 @@ def _event(self: GraphEnv, event_type: str) -> EventEnvelope:
 
 GraphEnv.resume = _resume
 GraphEnv.event = _event
+
+
+# --- RAG helpers (M2 Task 2.6) --------------------------------------------------------
+
+def _route_to(self: GraphEnv, intent, confidence: float = 0.9) -> None:
+    from agent_graphs.nodes.route_intent import RouteDecision
+
+    self.script(ModelRole.PRIVATE_DATA, [RouteDecision(intent=intent, confidence=confidence)])
+
+
+def _messages_sent_to(self: GraphEnv, *roles: ModelRole) -> list:
+    return [m for role in roles if role in self.fakes
+            for call in self.fakes[role].calls for m in call]
+
+
+def script_care_rag(env: GraphEnv, answer: str = "Pflegeberatung steht Ihnen zu [1].") -> None:
+    from langchain_core.messages import AIMessage
+
+    from rag.graph import ContextGrade, QueryVariants
+
+    env.script(ModelRole.CLOUD_STANDARD, [
+        QueryVariants(variants=["Pflegeberatung Anspruch", "Beratung Pflege Angehörige",
+                                "§ 7a SGB XI"]),
+        ContextGrade(sufficient=True, reason="ok")])
+    env.script(ModelRole.CLOUD_REASONING, [AIMessage(answer)])
+
+
+GraphEnv.route_to = _route_to
+GraphEnv.messages_sent_to = _messages_sent_to

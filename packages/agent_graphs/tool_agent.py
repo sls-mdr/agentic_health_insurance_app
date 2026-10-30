@@ -35,7 +35,9 @@ def tool_context(turn: TurnContext, state: dict, idempotency_key: str | None = N
     return ToolCallContext(insured_person_id=state["insured_person_id"],
                            conversation_id=state["conversation_id"], events=turn.events,
                            publisher=deps.publisher, session_factory=deps.session_factory,
-                           today=turn.today, idempotency_key=idempotency_key)
+                           today=turn.today, idempotency_key=idempotency_key,
+                           extras={"store": deps.store, "gateway": turn.gateway,
+                                   "usage": turn.usage})
 
 
 def needs_confirmation(turn: TurnContext, use_case: UseCase, tool_name: str) -> bool:

@@ -1,9 +1,10 @@
 """Turns model/policy failures inside a node into a calm fixed answer."""
 
-import functools
+import inspect
 from collections.abc import Awaitable, Callable
 
 import structlog
+from langchain_core.runnables import RunnableConfig
 from langgraph.runtime import Runtime
 
 from agent_graphs.runtime import TurnContext
@@ -18,9 +19,13 @@ Node = Callable[[MainState, Runtime[TurnContext]], Awaitable[dict]]
 
 
 def guard_node(fn: Node) -> Node:
-    @functools.wraps(fn)
-    async def guarded(state: MainState, runtime: Runtime[TurnContext]) -> dict:
+    wants_config = "config" in inspect.signature(fn).parameters
+
+    async def guarded(state: MainState, runtime: Runtime[TurnContext],
+                      config: RunnableConfig) -> dict:
         try:
+            if wants_config:
+                return await fn(state, runtime, config)  # type: ignore[call-arg]
             return await fn(state, runtime)
         except GatewayError as exc:
             logger.warning("model_call_failed", node=fn.__name__, code=exc.code)
@@ -32,4 +37,6 @@ def guard_node(fn: Node) -> Node:
                                        actor_type="system", data_classification="internal")
             return {"answer": t("errors.policy"), "tool_results": [], "pending": None}
 
+    guarded.__name__ = fn.__name__
+    guarded.__qualname__ = fn.__qualname__
     return guarded

@@ -14,10 +14,12 @@ from app_settings import get_settings
 from data_access import make_engine, make_session_factory
 from event_contracts import KafkaEventPublisher
 from model_gateway import ModelGateway, ModelRegistry, openrouter_chat_factory
+from model_gateway.embeddings import make_embeddings
 from model_gateway.probe import probe_private_route
 from observability.logging import configure_logging, register_secret
 from orchestrator_api.service import ChatService
 from orchestrator_api.state import AppState
+from rag.store import KnowledgeStore
 
 logger = structlog.get_logger(__name__)
 
@@ -39,8 +41,13 @@ async def build_production_state(app) -> AppState:
     factory = openrouter_chat_factory(settings)
     private_route = await probe_private_route(registry, factory)
     gateway = ModelGateway(registry, factory)
+    import chromadb
+
+    store = KnowledgeStore(chromadb.HttpClient(host=settings.chroma_host,
+                                               port=settings.chroma_port),
+                           make_embeddings(settings))
     deps = GraphDeps(gateway=gateway, tools=build_tool_registry(), publisher=publisher,
-                     session_factory=session_factory, store=None, settings=settings)
+                     session_factory=session_factory, store=store, settings=settings)
     stack = AsyncExitStack()
     stack.push_async_callback(engine.dispose)
     stack.push_async_callback(publisher.stop)

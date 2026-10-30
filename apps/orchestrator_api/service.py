@@ -36,12 +36,24 @@ STEP_LABELS: dict[str, str] = {
     "safety": "Sicherheitsprüfung",
     "route_intent": "Anliegen wird erkannt",
     "benefit_history": "Leistungen werden abgefragt",
+    "care_guidance": "Pflegeberatung",
+    "care_rag": "Pflegewissen wird durchsucht",
     "answer_with_tools": "Leistungsdaten werden ausgewertet",
     "fallback": "Antwort wird vorbereitet",
     "prepare_confirmation": "Bestätigung wird vorbereitet",
     "await_confirmation": "Warte auf Ihre Bestätigung",
     "execute_confirmed": "Aktion wird ausgeführt",
     "finalize": "Antwort wird erstellt",
+}
+
+
+RAG_STEP_LABELS: dict[str, str] = {
+    "contextualize": "Frage wird umformuliert",
+    "translate_query": "Suchvarianten werden erzeugt",
+    "retrieve": "Quellen werden gesucht",
+    "fuse_and_dedupe": "Treffer werden zusammengeführt",
+    "grade_context": "Treffer werden geprüft",
+    "answer_with_citations": "Antwort wird formuliert",
 }
 
 
@@ -219,14 +231,16 @@ def _pending_confirmation(snapshot: Any) -> Confirmation | None:
 
 def _steps_from_chunk(mode: str, data: Any, duration_ms: int) -> list[GraphStep]:
     if mode == "custom":
-        detail = data if isinstance(data, dict) else {"value": data}
-        node = str(detail.get("node", "info"))
-        return [GraphStep(node=node, label=str(detail.get("label", STEP_LABELS.get(node, node))),
-                          status="info", duration_ms=None, detail=detail)]
+        data = data if isinstance(data, dict) else {"value": data}
+        node = str(data.get("rag_step") or data.get("node") or "info")
+        label = RAG_STEP_LABELS.get(node) or STEP_LABELS.get(node, node)
+        return [GraphStep(node=node, label=label, status="info", duration_ms=None,
+                          detail=data.get("detail") or {})]
     steps = []
     for node in data:
         if node.startswith("__"):
             continue
-        steps.append(GraphStep(node=node, label=STEP_LABELS.get(node, node),
+        label = STEP_LABELS.get(node) or RAG_STEP_LABELS.get(node, node)
+        steps.append(GraphStep(node=node, label=label,
                                status="completed", duration_ms=duration_ms))
     return steps

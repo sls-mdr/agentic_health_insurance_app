@@ -130,3 +130,20 @@ async def rag_env_low_scores(graph_env):
     from tests.fakes import FakeKnowledgeStore
 
     return RagEnv(graph_env, FakeKnowledgeStore(default_score=0.2))
+
+
+@pytest.fixture
+async def graph_env_rag(graph_env):
+    from tests.fakes import FakeKnowledgeStore
+    from tests.support.graph_env import script_care_rag
+
+    graph_env.deps.store = FakeKnowledgeStore()
+    script_care_rag(graph_env)
+    original_run = graph_env.run
+
+    async def run(text, **kw):
+        kw.setdefault("person", "P005")
+        return await original_run(text, **kw)
+
+    graph_env.run = run
+    return graph_env

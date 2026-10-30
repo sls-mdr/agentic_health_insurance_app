@@ -92,3 +92,24 @@ def client_low_limit(settings_stub):
 
     with TestClient(create_app(state_builder=build)) as c:
         yield c
+
+
+@pytest.fixture
+def client_rag(settings_stub):
+    from tests.fakes import FakeKnowledgeStore
+    from tests.support.graph_env import script_care_rag
+
+    async def build(app) -> AppState:
+        env = await GraphEnv.create(settings_stub)
+        env.deps.store = FakeKnowledgeStore()
+        env.route_to(Intent.CARE_GUIDANCE)
+        script_care_rag(env)
+        return AppState.from_graph_env(env, today=lambda: TODAY)
+
+    with TestClient(create_app(state_builder=build)) as c:
+        yield c
+
+
+@pytest.fixture
+def session_p005(client_rag) -> str:
+    return client_rag.post("/sessions", json={"insured_person_id": "P005"}).json()["session_id"]

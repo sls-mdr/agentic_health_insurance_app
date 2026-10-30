@@ -39,6 +39,8 @@ def _consume(lines) -> ChatResponse | None:
     with st.status("Anfrage läuft …", expanded=False) as status:
         for line in lines:
             if isinstance(line, StepLine):
+                if line.step.status == "info":
+                    status.update(label=f"{line.step.label} …")
                 st.write(step_line(line.step))
             elif isinstance(line, FinalLine):
                 final = line.response
