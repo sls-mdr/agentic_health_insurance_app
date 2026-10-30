@@ -26,6 +26,7 @@ class InfraSettings(BaseSettings):
     database_url: str
     checkpoint_db_url: str
     kafka_bootstrap: str = "localhost:9094"
+    app_profile: str = "local"
 
 
 def migrate() -> None:

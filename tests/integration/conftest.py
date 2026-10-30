@@ -148,3 +148,47 @@ async def _count_saved(factory, key: str) -> tuple[int, int]:
         cases = await s.scalar(select(func.count()).select_from(Case).where(
             Case.document_id.in_(select(Document.id).where(Document.idempotency_key == key))))
     return int(docs or 0), int(cases or 0)
+
+
+@pytest.fixture
+def settings_demo():
+    from infra.seed.migrate_and_seed import InfraSettings
+
+    return InfraSettings(app_profile="demo")
+
+
+async def add_callback_row(person_id: str) -> None:
+    from data_access.models import CallbackRequest
+
+    engine = make_engine(_db_url())
+    async with make_session_factory(engine)() as s:
+        s.add(CallbackRequest(id="CB-reset-test", person_id=person_id,
+                              contact_point_id="CP-sachsen-bs", topic="x", phone="0",
+                              status="requested", idempotency_key="reset-test"))
+        await s.commit()
+    await engine.dispose()
+
+
+async def count_persons() -> int:
+    from sqlalchemy import func, select
+
+    from data_access.models import InsuredPerson
+
+    engine = make_engine(_db_url())
+    async with make_session_factory(engine)() as s:
+        n = await s.scalar(select(func.count()).select_from(InsuredPerson))
+    await engine.dispose()
+    return int(n or 0)
+
+
+async def count_all_callbacks(person_id: str) -> int:
+    from sqlalchemy import func, select
+
+    from data_access.models import CallbackRequest
+
+    engine = make_engine(_db_url())
+    async with make_session_factory(engine)() as s:
+        n = await s.scalar(select(func.count()).select_from(CallbackRequest).where(
+            CallbackRequest.person_id == person_id))
+    await engine.dispose()
+    return int(n or 0)
