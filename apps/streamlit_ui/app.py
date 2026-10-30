@@ -11,6 +11,7 @@ from orchestrator_api.contracts import (
     FinalLine,
     StepLine,
 )
+from streamlit_ui import export
 from streamlit_ui.api_client import ApiClient
 from streamlit_ui.views.chat import render_assistant, render_history
 from streamlit_ui.views.costs import render_session_costs
@@ -64,6 +65,20 @@ def _select_document(client, person: str) -> str | None:
         format_func=lambda d: "– kein Bescheid –" if d is None else titles.get(d, d))
     st.session_state["document_id"] = choice
     return choice
+
+
+def _render_export(person: str) -> None:
+    history = st.session_state["history"]
+    if not history:
+        return
+    with st.sidebar.expander("Gespräch exportieren"):
+        for label, ext, mime, fn in [("JSON", "json", "application/json", export.export_json),
+                                     ("Markdown", "md", "text/markdown",
+                                      export.export_markdown),
+                                     ("CSV (Tool-Ergebnisse)", "csv", "text/csv",
+                                      export.export_csv)]:
+            st.download_button(label, fn(person, history), export.export_filename(person, ext),
+                               mime=mime, key=f"export-{ext}")
 
 
 def _consume(lines) -> ChatResponse | None:
@@ -126,6 +141,7 @@ def main() -> None:
         _show_and_store(prompt, final)
 
     render_session_costs([r for _, r in st.session_state["history"]])
+    _render_export(person)
     st.caption(t("disclaimer.general"))
 
 
