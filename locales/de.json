@@ -9,7 +9,9 @@
   },
   "errors": {
     "model_unavailable": "Ich kann Ihre Anfrage gerade nicht bearbeiten. Bitte versuchen Sie es in einigen Minuten noch einmal.",
-    "internal": "Etwas ist schiefgelaufen. Bitte versuchen Sie es noch einmal."
+    "internal": "Etwas ist schiefgelaufen. Bitte versuchen Sie es noch einmal.",
+    "policy": "Diese Anfrage kann ich aus Sicherheitsgründen nicht bearbeiten.",
+    "tool_failed": "Ich konnte die Daten gerade nicht abrufen. Bitte formulieren Sie Ihre Frage noch einmal."
   },
   "disclaimer": {
     "general": "Alle Daten sind fiktiv. Diese App stellt keine Diagnosen, gibt keine individuelle Behandlungsempfehlung und keine Rechtsberatung."

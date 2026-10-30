@@ -41,7 +41,7 @@ async def run_tool_agent(*, turn: TurnContext, use_case: UseCase, system_prompt:
                           events=turn.events, publisher=deps.publisher,
                           session_factory=deps.session_factory, today=turn.today)
     for _ in range(max_rounds):
-        reply: AIMessage = await deps.gateway.with_tools(role, convo, tools, purpose="answer",
+        reply: AIMessage = await turn.gateway.with_tools(role, convo, tools, purpose="answer",
                                                          usage=turn.usage)
         if not reply.tool_calls:
             return ToolAgentOutcome(answer=str(reply.content), tool_results=results)

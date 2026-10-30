@@ -1,6 +1,7 @@
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
+from agent_graphs.guard import guard_node
 from agent_graphs.prompts import benefit_prompt
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
@@ -32,7 +33,7 @@ async def answer_with_tools(state: MainState, runtime: Runtime[TurnContext]) -> 
 
 def build_benefit_subgraph():
     g = StateGraph(MainState, context_schema=TurnContext)
-    g.add_node("answer_with_tools", answer_with_tools)
+    g.add_node("answer_with_tools", guard_node(answer_with_tools))
     g.add_edge(START, "answer_with_tools")
     g.add_edge("answer_with_tools", END)
     return g.compile()

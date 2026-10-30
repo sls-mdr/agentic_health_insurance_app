@@ -24,7 +24,7 @@ def intent_event_type(intent: Intent) -> str:
 async def route_intent(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     turn = runtime.context
     history = state.get("messages", [])[-HISTORY_WINDOW:]
-    decision = await turn.deps.gateway.structured(
+    decision = await turn.gateway.structured(
         role_for(None, "route"), RouteDecision, [SystemMessage(ROUTE_PROMPT), *history],
         purpose="route", usage=turn.usage)
     await turn.emit(intent_event_type(decision.intent), {"confidence": decision.confidence},

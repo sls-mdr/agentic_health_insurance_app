@@ -23,7 +23,8 @@ async def test_benefit_question_runs_tool_and_answers(graph_env):
     assert out["answer"] == "2025 hatten Sie 3 Behandlungen."
     assert out["tool_results"][0]["tool_name"] == "get_benefit_history"
     assert out["tool_results"][0]["facts"]["count"] >= 3
-    assert graph_env.event_types() == [
+    types = [e for e in graph_env.event_types() if e != "model.usage.recorded"]
+    assert types == [
         "customer.message.received", "intent.benefit_history.detected",
         "tool.execution.requested", "tool.execution.completed",
         "model.private.response.created", "assistant.response.sent"]
