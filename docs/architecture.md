@@ -1,0 +1,119 @@
+# Architecture (Phase 1)
+
+All data in this project is fictional.
+
+## Services
+
+```mermaid
+flowchart LR
+    U[Insured person] --> UI[Streamlit :8501]
+    UI -- HTTP / NDJSON --> API[FastAPI orchestrator :8000]
+
+    subgraph API_PROC[orchestrator-api process]
+        API --> LG[LangGraph main graph]
+        LG --> SAFE[validate_input + safety]
+        LG --> ROUTE[route_intent]
+        ROUTE --> SG1[benefit_history]
+        ROUTE --> SG5[notice_objection]
+        ROUTE --> SG6[care_guidance]
+        SG5 --> RAG[RAG subgraph]
+        SG6 --> RAG
+        LG --> CONF[prepare / await / execute confirmation]
+        LG --> GW[ModelGateway + ModelPolicy]
+        LG --> TR[ToolRegistry]
+    end
+
+    GW --> OR[OpenRouter]
+    OR --> M1[PRIVATE_DATA - ZDR]
+    OR --> M2[CLOUD_STANDARD]
+    OR --> M3[CLOUD_REASONING]
+    RAG --> CH[(ChromaDB)]
+    RAG --> EMB[Embeddings via OpenRouter]
+    TR --> PG[(PostgreSQL)]
+    LG -- checkpoints --> PG
+    API -- events, publish before commit --> K[Kafka]
+    K --> KUI[Kafbat UI :8080]
+    MIG[migration job] --> PG
+    MIG --> K
+    MIG --> CH
+```
+
+| Service | Image | Purpose |
+|---|---|---|
+| `postgres` | postgres:17.6 | Domain data, conversations, messages, LangGraph checkpoints |
+| `chromadb` | chromadb/chroma:1.5.9 | `legal_knowledge`, `care_knowledge` (cosine) |
+| `kafka` | apache/kafka:3.9.1 (KRaft) | Six audit topics |
+| `kafbat-ui` | ghcr.io/kafbat/kafka-ui:v1.4.2 | Read the event chains |
+| `migration` | app image | Alembic migration, seed, topics, checkpoint tables, knowledge ingest (idempotent) |
+| `orchestrator-api` | app image | FastAPI + LangGraph |
+| `streamlit-ui` | app image | Chat UI |
+
+## One message
+
+```mermaid
+sequenceDiagram
+    participant UI as Streamlit
+    participant API as FastAPI ChatService
+    participant G as LangGraph
+    participant M as Models (OpenRouter)
+    participant T as Tools / Postgres
+    participant K as Kafka
+    UI->>API: POST /chat (session, person, message, document_id)
+    API->>API: 404 / 403 foreign profile / 429 rate limit
+    API->>G: astream(updates + custom, subgraphs)
+    G->>K: customer.message.received (no text)
+    G->>G: validate_input (empty, > 2,000 chars, control chars)
+    G->>G: safety rules (crisis, injection, foreign number)
+    G->>M: safety classifier (PRIVATE_DATA)
+    G->>M: route_intent (PRIVATE_DATA) + sticky rule
+    G->>M: use-case subgraph (tool agent / RAG)
+    G->>T: tools via ToolRegistry (validated, timed out, audited)
+    G-->>API: step lines (NDJSON) incl. RAG info steps
+    G->>K: assistant.response.sent
+    API-->>UI: final ChatResponse (answer, sources, tool results, steps, usage)
+```
+
+Side effects (callback request, saving an objection draft) never run in the tool agent:
+the proposed call becomes a `PendingAction`, `prepare_confirmation` emits
+`action.confirmation.requested`, `await_confirmation` calls `interrupt()`, and
+`POST /chat/confirm` resumes the graph with `Command(resume=…)`. The tool then runs with
+`idempotency_key = confirmation_id` inside one database transaction that publishes its
+audit event before the commit; if Kafka is unavailable the transaction rolls back.
+
+## Packages
+
+| Package | Responsibility |
+|---|---|
+| `app_settings` | `Settings` (pydantic-settings, `.env`) |
+| `domain` | Pure models and rules: benefits grouping, deadline calculator, care slots and next steps, notice data, texts (`locales/de.json`) |
+| `event_contracts` | `EventEnvelope`, topics, `EventContext` (causation chain), Kafka / in-memory publishers, `emit` |
+| `model_gateway` | Model roles, registry, `ModelGateway` (usage, error mapping, capture for tests), `ModelPolicy`, private-route probe, embeddings |
+| `tool_contracts` | `ToolSpec`, `ToolResult`, `ToolRegistry`, tool input/output models |
+| `data_access` | SQLAlchemy models, repositories |
+| `security` | Input/upload validation, safety rules, cloud data filter, rate limiter |
+| `rag` | Chunking, Chroma store, ingest plan, RRF fusion, citation check, RAG subgraph |
+| `agent_graphs` | Main graph, nodes, use-case subgraphs, tool agent, confirmation, tool implementations, prompts |
+| `observability` | structlog JSON logs with redaction |
+| `apps/orchestrator_api` | FastAPI routes, `ChatService`, contracts, production wiring |
+| `apps/streamlit_ui` | UI, API client, views, export |
+
+## Model policy
+
+| Use case | Purposes → role | Tools |
+|---|---|---|
+| Orchestration | route, safety → `PRIVATE_DATA` | – |
+| Benefit history | answer, extract → `PRIVATE_DATA` | `get_benefit_history` |
+| Notice and objection | answer, extract, reasons, all RAG steps → `PRIVATE_DATA` | `extract_notice_content`, `calculate_deadline`, `search_legal_knowledge`, `create_objection_draft` (confirmed) |
+| Care guidance | care_collect, rag_contextualize/translate/grade → `CLOUD_STANDARD`; rag_answer → `CLOUD_REASONING`; answer (callback agent) → `PRIVATE_DATA` | `search_verified_health_information`, `find_contact_point`, `request_callback` (confirmed) |
+
+Cloud roles only ever receive the care slot values (filtered by `cloud_fields`) and text
+scrubbed of name, insurance number, birth date and phone. Benefit, diagnosis and notice data
+reach `PRIVATE_DATA` only.
+
+## Events
+
+Topics: `customer-interactions`, `agent-decisions`, `tool-executions`, `domain-events`,
+`security-events`, `dead-letter-events` (created, unused in Phase 1). Every event carries
+`correlation_id` (one per user message; kept across a confirmation) and `causation_id`
+(the previous event of the chain). Message texts, prompts and benefit details are never
+published; payloads carry counts, ids and codes.
