@@ -1,8 +1,10 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from domain import BenefitItem, UseCase
+from domain import UseCase
+from domain.benefits import BenefitOverview
 from tool_contracts.base import ToolSpec
 
 
@@ -12,6 +14,8 @@ class BenefitHistoryInput(BaseModel):
     model_config = ConfigDict(extra="ignore")
     start_date: date | None = Field(None, description="Erster Tag des Zeitraums (YYYY-MM-DD)")
     end_date: date | None = Field(None, description="Letzter Tag des Zeitraums (YYYY-MM-DD)")
+    detail: Literal["summary", "detailed"] = Field(
+        "summary", description="summary: Überblick nach Bereichen; detailed: alle Einträge")
 
     @model_validator(mode="after")
     def _ordered(self) -> "BenefitHistoryInput":
@@ -20,11 +24,8 @@ class BenefitHistoryInput(BaseModel):
         return self
 
 
-class BenefitHistoryOutput(BaseModel):
-    period_start: date | None
-    period_end: date | None
-    count: int
-    items: list[BenefitItem]
+class BenefitHistoryOutput(BenefitOverview):
+    end_clipped: bool = False
 
 
 BENEFIT_HISTORY_SPEC = ToolSpec(
@@ -36,7 +37,8 @@ BENEFIT_HISTORY_SPEC = ToolSpec(
     data_classification="sensitive",
     has_side_effect=False,
     timeout_s=10,
-    error_codes=frozenset({"invalid_arguments", "timeout", "db_unavailable"}),
+    error_codes=frozenset({"invalid_arguments", "timeout", "db_unavailable",
+                           "period_too_long"}),
     idempotent=True,
     display="table",
 )
