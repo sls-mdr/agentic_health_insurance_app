@@ -83,6 +83,10 @@
     "offer_objection": "Möchten Sie Widerspruch einlegen? Dann nennen Sie mir Ihre Gründe. Ich erstelle daraus einen Entwurf, den Sie prüfen und bestätigen.",
     "deadline_calculated": "Ihre Widerspruchsfrist endet voraussichtlich am {date} ({rule}). Den Rechenweg finden Sie unter „Tool-Ergebnisse“. Legen Sie den Widerspruch möglichst früher ein.",
     "deadline_legal_remedy_unclear": "Ein verlässliches Fristende kann ich nicht nennen, weil die Rechtsbehelfsbelehrung unklar ist. Lassen Sie die Frist bitte prüfen und legen Sie den Widerspruch so früh wie möglich ein.",
-    "deadline_no_start_date": "Ein Fristende kann ich nicht berechnen, weil das Datum der Zustellung fehlt. Ergänzen Sie bitte das Zugangs- oder Absendedatum."
+    "deadline_no_start_date": "Ein Fristende kann ich nicht berechnen, weil das Datum der Zustellung fehlt. Ergänzen Sie bitte das Zugangs- oder Absendedatum.",
+    "ask_reason": "Warum halten Sie die Entscheidung für falsch? Nennen Sie mir bitte Ihre Gründe.",
+    "no_reasons": "Ohne einen Grund kann ich keinen Entwurf erstellen. Sie können mir Ihre Gründe jederzeit nennen.",
+    "save_summary": "Widerspruchsentwurf in Ihren Unterlagen speichern",
+    "saved": "Der Widerspruchsentwurf ist in Ihren Unterlagen gespeichert. Prüfen Sie ihn, unterschreiben Sie ihn und senden Sie ihn rechtzeitig an Ihre Kasse."
   }
 }

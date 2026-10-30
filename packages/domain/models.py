@@ -23,6 +23,7 @@ class InsuredProfile(BaseModel):
     home_postal_code: str
     home_city: str
     region: str
+    home_street: str = ""
 
 
 class BenefitItem(BaseModel):

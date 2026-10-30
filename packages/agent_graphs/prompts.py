@@ -103,3 +103,11 @@ NOTICE_EXPLAIN_INSTRUCTIONS = """Erkläre den Bescheid in genau diesen Abschnitt
 Schreibe keinen Abschnitt zur Frist und nenne kein Fristdatum; die Frist ergänzt das System.
 Benenne Unsicherheiten ausdrücklich, zum Beispiel wenn eine Angabe im Bescheid fehlt.
 Gib keine Rechtsberatung und keine Erfolgsprognose."""
+
+
+REASONS_PROMPT = """Die Person möchte Widerspruch gegen einen Bescheid einlegen.
+Sammle ihre Gründe aus den Nachrichten als kurze, sachliche Sätze in der Ich-Form.
+Erfinde keine Gründe und füge keine Rechtsargumente hinzu.
+- reasons: die genannten Gründe (leer, wenn keine genannt sind).
+- ready: true, wenn mindestens ein konkreter Grund genannt ist.
+- question: wenn ready false ist, eine kurze, freundliche Rückfrage nach dem Grund."""

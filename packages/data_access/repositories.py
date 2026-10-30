@@ -38,6 +38,7 @@ class ProfileRepository:
             home_postal_code=home.postal_code if home else "",
             home_city=home.city if home else "",
             region=home.region if home else "",
+            home_street=home.street if home else "",
         )
 
 
@@ -150,3 +151,19 @@ class DocumentRepository:
         self._s.add(row)
         await self._s.flush()
         return row.id
+
+    async def find_by_key(self, key: str) -> m.Document | None:
+        return await self._s.scalar(select(m.Document).where(m.Document.idempotency_key == key))
+
+
+class CaseRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def add(self, row: m.Case) -> str:
+        self._s.add(row)
+        await self._s.flush()
+        return row.id
+
+    async def for_document(self, document_id: str) -> m.Case | None:
+        return await self._s.scalar(select(m.Case).where(m.Case.document_id == document_id))

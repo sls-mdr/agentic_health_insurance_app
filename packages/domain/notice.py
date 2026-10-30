@@ -46,3 +46,50 @@ def apply_corrections(fields: dict, corrections: dict) -> tuple[dict, list[str]]
             confirmed[key] = value or None
             changed.append(key)
     return confirmed, sorted(changed)
+
+
+class ObjectionDraft(BaseModel):
+    title: str
+    body_markdown: str
+    reasons: list[str]
+    source_refs: list[str]
+
+
+def _de(iso: str | None) -> str:
+    return date.fromisoformat(iso).strftime("%d.%m.%Y") if iso else "…"
+
+
+def render_objection_draft(person, notice: dict, reasons: list[str], sources: list,
+                           deadline) -> ObjectionDraft:
+    """Pure German template; the model only supplies the reasons (Story 5)."""
+    refs = [f"{s.section} – {s.title} ({s.url})" for s in sources]
+    notice_date = _de(notice.get("notice_date"))
+    lines = [
+        f"{person.first_name} {person.last_name}",
+        person.home_street or "…",
+        f"{person.home_postal_code} {person.home_city}".strip(),
+        f"Versichertennummer: {person.insurance_number}",
+        "",
+        notice.get("issuer") or "An die zuständige Kasse",
+        "",
+        "Datum: …",
+        "",
+        f"**Widerspruch gegen Ihren Bescheid vom {notice_date}**",
+        "",
+        "Sehr geehrte Damen und Herren,",
+        "",
+        "hiermit lege ich Widerspruch gegen den oben genannten Bescheid ein.",
+        "",
+        "Begründung:",
+        *[f"{i}. {r}" for i, r in enumerate(reasons, start=1)],
+    ]
+    if refs:
+        lines += ["", "Quellen zur Orientierung:", *[f"- {r}" for r in refs]]
+    if deadline is not None and deadline.status == "calculated" and deadline.deadline:
+        lines += ["", f"Hinweis: Die Widerspruchsfrist endet voraussichtlich am "
+                      f"{deadline.deadline.strftime('%d.%m.%Y')} ({deadline.rule})."]
+    lines += ["", "Mit freundlichen Grüßen", "", "(Unterschrift)", "",
+              "_FIKTIVER ENTWURF – keine Rechtsberatung_"]
+    return ObjectionDraft(title=f"Widerspruch gegen den Bescheid vom {notice_date}",
+                          body_markdown="\n".join(lines), reasons=list(reasons),
+                          source_refs=refs)

@@ -54,11 +54,14 @@ async def execute_confirmed(state: MainState, runtime: Runtime[TurnContext]) -> 
     ctx = tool_context(turn, state, idempotency_key=pending.confirmation_id)
     result = await turn.deps.tools.execute(pending.tool_name or "", pending.args, ctx)
     answer = result_text(result)
+    if pending.data.get("return_to"):
+        done["decision"] = {"return_to": pending.data["return_to"]}
     return {**done, "answer": answer,
             "tool_results": [*(state.get("tool_results") or []), result.model_dump(mode="json")]}
 
 
 _SUCCESS_TEXT = {
+    "create_objection_draft": lambda facts: t("notice.saved"),
     "request_callback": lambda facts: t("care.callback_done",
                                         name=facts.get("contact_point_name", "")),
 }

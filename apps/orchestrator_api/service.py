@@ -48,6 +48,8 @@ STEP_LABELS: dict[str, str] = {
     "notice_objection": "Bescheid",
     "notice_start": "Bescheid wird gelesen",
     "notice_after_review": "Ihre Angaben werden übernommen",
+    "collect_reasons": "Ihre Gründe werden erfasst",
+    "notice_after_save": "Entwurf wird abgelegt",
     "answer_with_tools": "Leistungsdaten werden ausgewertet",
     "fallback": "Antwort wird vorbereitet",
     "prepare_confirmation": "Bestätigung wird vorbereitet",

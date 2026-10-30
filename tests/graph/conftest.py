@@ -400,3 +400,27 @@ async def notice_env_confirmed_unclear(graph_env):
 @pytest.fixture
 async def notice_env_confirmed_model_lies(graph_env):
     return await _confirmed(graph_env, answer=NOTICE_ANSWER + "\n\n### Frist\n01.01.2030")
+
+
+class ExplainedNoticeEnv(ConfirmedNoticeEnv):
+    def script_reasons(self, *collections) -> None:
+        self.script_private(*collections)
+
+    async def saved_documents(self) -> int:
+        from sqlalchemy import func, select
+
+        from data_access.models import Document
+
+        async with self.env.session_factory() as s:
+            return int(await s.scalar(select(func.count()).select_from(Document).where(
+                Document.kind == "objection_draft")))
+
+
+@pytest.fixture
+async def notice_env_explained(graph_env):
+    from datetime import date
+
+    env = ExplainedNoticeEnv(graph_env, notice_content(notice_date=date(2026, 10, 12)))
+    await env.prepare()
+    await env.continue_after_review()
+    return env

@@ -99,3 +99,52 @@ async def count_callbacks(person_id: str, key: str | None = None) -> int:
         n = await s.scalar(stmt)
     await engine.dispose()
     return int(n or 0)
+
+
+SAVE_KEYS = ("save-1", "save-2")
+
+
+@pytest.fixture
+async def tool_ctx_db_p003():
+    from datetime import date
+
+    from sqlalchemy import delete, select
+
+    from data_access.models import Case, Document
+    from event_contracts import EventContext, InMemoryEventPublisher
+    from tool_contracts import ToolCallContext
+
+    engine = make_engine(_db_url())
+    factory = make_session_factory(engine)
+
+    async def cleanup():
+        async with factory() as s:
+            ids = (await s.scalars(select(Document.id).where(
+                Document.idempotency_key.in_(SAVE_KEYS)))).all()
+            await s.execute(delete(Case).where(Case.document_id.in_(ids)))
+            await s.execute(delete(Document).where(Document.id.in_(ids)))
+            await s.commit()
+
+    await cleanup()
+    ctx = ToolCallContext(insured_person_id="P003", conversation_id="it-notice",
+                          events=EventContext(correlation_id="c", conversation_id="it-notice",
+                                              insured_person_id="P003"),
+                          publisher=InMemoryEventPublisher(), session_factory=factory,
+                          today=date(2026, 10, 30))
+    ctx.count_saved = lambda key: _count_saved(factory, key)
+    yield ctx
+    await cleanup()
+    await engine.dispose()
+
+
+async def _count_saved(factory, key: str) -> tuple[int, int]:
+    from sqlalchemy import func, select
+
+    from data_access.models import Case, Document
+
+    async with factory() as s:
+        docs = await s.scalar(select(func.count()).select_from(Document).where(
+            Document.idempotency_key == key))
+        cases = await s.scalar(select(func.count()).select_from(Case).where(
+            Case.document_id.in_(select(Document.id).where(Document.idempotency_key == key))))
+    return int(docs or 0), int(cases or 0)

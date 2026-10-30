@@ -2,6 +2,7 @@ from data_access.db import make_engine, make_session_factory
 from data_access.repositories import (
     BenefitRepository,
     CallbackRepository,
+    CaseRepository,
     ContactPointRepository,
     ConversationRepository,
     ConversationRow,
@@ -10,7 +11,7 @@ from data_access.repositories import (
 )
 
 __all__ = [
-    "BenefitRepository", "CallbackRepository", "ContactPointRepository",
+    "BenefitRepository", "CallbackRepository", "CaseRepository", "ContactPointRepository",
     "ConversationRepository", "ConversationRow", "DocumentRepository", "ProfileRepository",
     "make_engine", "make_session_factory",
 ]

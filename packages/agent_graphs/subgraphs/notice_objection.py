@@ -8,21 +8,31 @@ nodes; they return here via `notice_after_review` and `notice_after_save`.
 import re
 from uuid import uuid4
 
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
+from pydantic import BaseModel
 
 from agent_graphs.guard import guard_node
-from agent_graphs.prompts import NOTICE_EXPLAIN_INSTRUCTIONS
+from agent_graphs.prompts import NOTICE_EXPLAIN_INSTRUCTIONS, REASONS_PROMPT
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
 from agent_graphs.tool_agent import PendingAction, tool_context
+from data_access import ProfileRepository
 from domain import UseCase
 from domain.deadlines import DeadlineResult
-from domain.notice import NoticeContent, apply_corrections, review_fields
+from domain.notice import (
+    NoticeContent,
+    apply_corrections,
+    render_objection_draft,
+    review_fields,
+)
 from domain.texts import t
+from model_gateway.policy import role_for
 from rag.citations import select_displayed_sources, validate_citations
 from rag.graph import RagRequest, run_rag
+from rag.models import Source
 
 _TOOL_ERROR_TEXT = {"not_found": "notice.not_found", "unreadable": "notice.unreadable"}
 
@@ -40,9 +50,9 @@ async def notice_start(state: MainState, runtime: Runtime[TurnContext]) -> dict:
         return {**base, "answer": t("notice.select_document"), "awaiting_input": False}
     if document_id != notice.get("document_id"):
         notice = {"document_id": document_id, "stage": "none"}
-    if notice.get("stage", "none") in ("none", "awaiting_review"):
+    if notice.get("stage", "none") in ("none", "awaiting_review", "reviewed"):
         return {**base, **await _extract(turn, state, notice)}
-    return {**base, "notice": notice}  # later stages: handled by the next nodes (M4 4.5)
+    return {**base, "notice": notice}  # explained and later: collect_reasons continues
 
 
 async def _extract(turn: TurnContext, state: MainState, notice: dict) -> dict:
@@ -133,9 +143,90 @@ async def notice_after_review(state: MainState, runtime: Runtime[TurnContext],
             "tool_results": [deadline_result.model_dump(mode="json")]}
 
 
+class ReasonCollection(BaseModel):
+    reasons: list[str]
+    ready: bool
+    question: str | None = None
+
+
+MAX_REASON_ROUNDS = 3
+
+
+async def _profile(turn: TurnContext, person_id: str):
+    async with turn.deps.session_factory() as session:
+        return await ProfileRepository(session).get(person_id)
+
+
+async def collect_reasons(state: MainState, runtime: Runtime[TurnContext]) -> dict:
+    """Collects objection reasons (max three rounds), then renders the draft and asks
+    for confirmation before anything is saved."""
+    turn = runtime.context
+    notice = _notice(state)
+    rounds = int(notice.get("reason_rounds", 0)) + 1
+    users = [m for m in state.get("messages", []) if isinstance(m, HumanMessage)][-6:]
+    known = list(notice.get("reasons") or [])
+    out = await turn.gateway.structured(
+        role_for(UseCase.NOTICE_OBJECTION, "reasons"), ReasonCollection,
+        [SystemMessage(REASONS_PROMPT),
+         HumanMessage(f"Bescheid: {(notice.get('content') or {}).get('decision')}\n"
+                      f"Bisher genannte Gründe: {known}\nNachrichten:\n"
+                      + "\n".join(f"- {m.content}" for m in users))],
+        purpose="reasons", usage=turn.usage)
+    reasons = list(dict.fromkeys([*known, *[r.strip() for r in out.reasons if r.strip()]]))
+    notice.update(reasons=reasons, reason_rounds=rounds)
+    base = {"active_use_case": UseCase.NOTICE_OBJECTION.value}
+    if not out.ready and rounds < MAX_REASON_ROUNDS:
+        notice["stage"] = "collecting_reasons"
+        return {**base, "notice": notice, "awaiting_input": True,
+                "answer": out.question or t("notice.ask_reason")}
+    if not reasons:
+        notice.update(stage="explained", reason_rounds=0)
+        return {**base, "notice": notice, "awaiting_input": False,
+                "answer": t("notice.no_reasons")}
+    person = await _profile(turn, state["insured_person_id"])
+    content = {**(notice.get("content") or {}), **(notice.get("confirmed") or {})}
+    sources = [Source.model_validate(x) for x in (notice.get("sources") or [])][:3]
+    deadline = DeadlineResult.model_validate(notice["deadline"]) if notice.get("deadline") \
+        else None
+    draft = render_objection_draft(person, content, reasons, sources, deadline)
+    await turn.emit("objection.draft.created",
+                    {"reasons": len(reasons), "sources": len(sources)},
+                    actor_type="agent", data_classification="internal")
+    pending = PendingAction(
+        confirmation_id=uuid4().hex, kind="action", tool_name="create_objection_draft",
+        args={"draft": draft.model_dump(), "notice_document_id": notice["document_id"]},
+        summary=t("notice.save_summary"),
+        data={"title": draft.title, "preview": draft.body_markdown,
+              "return_to": "notice_after_save"})
+    notice.update(stage="draft_pending", draft=draft.model_dump(), reason_rounds=0)
+    return {**base, "notice": notice, "pending": pending.model_dump(),
+            "awaiting_input": False}
+
+
+async def notice_after_save(state: MainState, runtime: Runtime[TurnContext]) -> dict:
+    """After the confirmed save: mark the flow saved only if the tool succeeded."""
+    notice = _notice(state)
+    last = (state.get("tool_results") or [{}])[-1]
+    saved = last.get("tool_name") == "create_objection_draft" and last.get("status") == \
+        "success"
+    notice["stage"] = "saved" if saved else "explained"
+    if saved:
+        notice["saved_document_id"] = (last.get("facts") or {}).get("document_id")
+    return {"notice": notice, "decision": None, "awaiting_input": False}
+
+
+def _after_start(state: MainState) -> str:
+    if state.get("answer") or state.get("pending"):
+        return "end"
+    return "reasons"
+
+
 def build_notice_subgraph():
     g = StateGraph(MainState, context_schema=TurnContext)
     g.add_node("notice_start", guard_node(notice_start))
+    g.add_node("collect_reasons", guard_node(collect_reasons))
     g.add_edge(START, "notice_start")
-    g.add_edge("notice_start", END)
+    g.add_conditional_edges("notice_start", _after_start,
+                            {"end": END, "reasons": "collect_reasons"})
+    g.add_edge("collect_reasons", END)
     return g.compile()

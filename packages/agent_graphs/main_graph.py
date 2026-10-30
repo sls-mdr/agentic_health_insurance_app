@@ -17,7 +17,11 @@ from agent_graphs.runtime import GraphDeps, TurnContext
 from agent_graphs.state import MainState
 from agent_graphs.subgraphs.benefit_history import build_benefit_subgraph
 from agent_graphs.subgraphs.care_guidance import build_care_subgraph
-from agent_graphs.subgraphs.notice_objection import build_notice_subgraph, notice_after_review
+from agent_graphs.subgraphs.notice_objection import (
+    build_notice_subgraph,
+    notice_after_review,
+    notice_after_save,
+)
 from domain import Intent
 
 
@@ -56,6 +60,7 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_node("care_guidance", build_care_subgraph())
     g.add_node("notice_objection", build_notice_subgraph())
     g.add_node("notice_after_review", guard_node(notice_after_review))
+    g.add_node("notice_after_save", notice_after_save)
     g.add_node("fallback", fallback)
     g.add_node("prepare_confirmation", prepare_confirmation)
     g.add_node("await_confirmation", await_confirmation)
@@ -80,7 +85,9 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_edge("await_confirmation", "execute_confirmed")
     g.add_conditional_edges("execute_confirmed", after_execute,
                             {"finalize": "finalize",
-                             "notice_after_review": "notice_after_review"})
+                             "notice_after_review": "notice_after_review",
+                             "notice_after_save": "notice_after_save"})
+    g.add_edge("notice_after_save", "finalize")
     g.add_edge("fallback", "finalize")
     g.add_edge("finalize", END)
     return g.compile(checkpointer=checkpointer)
