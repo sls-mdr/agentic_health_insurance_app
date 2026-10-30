@@ -92,3 +92,37 @@ def scripted_factory(by_role: dict[ModelRole, FakeChatModel]) -> ChatFactory:
         return by_role[spec.role]
 
     return factory
+
+
+def make_hit(cid: str, score: float, *, collection: str = "legal_knowledge",
+             section: str = "§ 84 Abs. 1 SGG", title: str = "§ 84 Frist und Form (SGG)",
+             text: str = "Der Widerspruch ist binnen eines Monats einzureichen.",
+             doc_type: str = "law"):
+    from rag.models import ChunkMetadata, Hit
+
+    return Hit(chunk_id=cid, text=text, score=score, metadata=ChunkMetadata(
+        chunk_id=cid, collection=collection, source=cid.split(":")[1] if ":" in cid else cid,
+        url=f"https://example.org/{cid}", title=title, section=section, as_of="2026-10-30",
+        doc_type=doc_type, embedding_model="m", content_hash="h"))
+
+
+class FakeKnowledgeStore:
+    """Returns preset hits per (collection, query substring); default hits otherwise."""
+
+    def __init__(self, presets: dict | None = None, default_score: float = 0.8) -> None:
+        self.presets = presets or {}
+        self.default_score = default_score
+        self.queries: list[tuple[str, str]] = []
+
+    @property
+    def queries_count(self) -> int:
+        return len(self.queries)
+
+    async def query(self, name: str, text: str, k: int, where: dict | None = None):
+        self.queries.append((name, text))
+        for (collection, needle), hits in self.presets.items():
+            if collection == name and needle.lower() in text.lower():
+                return hits[:k]
+        s = self.default_score
+        return [make_hit(f"{name}:doc{i}:000", s - i * 0.05, collection=name,
+                         section=f"Abschnitt {i}", title=f"Quelle {i}") for i in range(3)][:k]

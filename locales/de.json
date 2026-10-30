@@ -31,5 +31,9 @@
   "security": {
     "injection": "Diese Anfrage kann ich nicht bearbeiten. Ich helfe Ihnen gern bei Fragen zu Ihren Leistungen, zu einem Bescheid oder zur Pflege.",
     "foreign_profile": "Ich kann nur Ihre eigenen Daten anzeigen. Daten anderer Personen gebe ich nicht heraus."
+  },
+  "rag": {
+    "insufficient": "Dazu habe ich in meinen geprüften Quellen keine passende Information gefunden. Bitte formulieren Sie Ihre Frage anders oder wenden Sie sich an Ihre Kasse.",
+    "general_info_label": "Allgemeine Einordnung:"
   }
 }

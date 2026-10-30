@@ -91,3 +91,42 @@ async def agent_env_slow_tool(graph_env, monkeypatch):
     monkeypatch.setitem(POLICIES, UseCase.BENEFIT_HISTORY, policy.model_copy(
         update={"allowed_tools": policy.allowed_tools | {"slow"}}))
     return agent
+
+
+class RagEnv:
+    def __init__(self, env, store) -> None:
+        self.env = env
+        self.store = store
+        env.deps.store = store
+
+    def script(self, role, outputs) -> None:
+        self.env.script(role, outputs)
+
+    async def run(self, req):
+        from rag.graph import run_rag
+
+        return await run_rag(self.env.new_turn("P005", "conv-rag"), req)
+
+    @property
+    def grade_calls(self) -> int:
+        return self.env.model_calls()
+
+    def calls_by_role(self):
+        return {role: len(f.calls) for role, f in self.env.fakes.items() if f.calls}
+
+    def event_types(self):
+        return [e for e in self.env.event_types() if e != "model.usage.recorded"]
+
+
+@pytest.fixture
+async def rag_env(graph_env):
+    from tests.fakes import FakeKnowledgeStore
+
+    return RagEnv(graph_env, FakeKnowledgeStore())
+
+
+@pytest.fixture
+async def rag_env_low_scores(graph_env):
+    from tests.fakes import FakeKnowledgeStore
+
+    return RagEnv(graph_env, FakeKnowledgeStore(default_score=0.2))
