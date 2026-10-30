@@ -18,3 +18,76 @@ async def graph_env_with_echo(graph_env, monkeypatch):
     install_echo(graph_env, monkeypatch)
     graph_env.script(ModelRole.PRIVATE_DATA, echo_script())
     return graph_env
+
+
+class AgentEnv:
+    """Runs run_tool_agent directly on a GraphEnv's deps."""
+
+    def __init__(self, env) -> None:
+        self.env = env
+        self.slow_calls = 0
+
+    def script(self, outputs) -> None:
+        from model_gateway import ModelRole
+
+        self.env.script(ModelRole.PRIVATE_DATA, outputs)
+
+    async def run(self, use_case=None):
+        from langchain_core.messages import HumanMessage
+
+        from agent_graphs.tool_agent import run_tool_agent
+        from domain import UseCase
+
+        turn = self.env.new_turn("P001", "conv-a")
+        return await run_tool_agent(turn=turn, use_case=use_case or UseCase.BENEFIT_HISTORY,
+                                    system_prompt="test", messages=[HumanMessage("frage")],
+                                    insured_person_id="P001", conversation_id="conv-a")
+
+    def correction_messages(self) -> int:
+        from langchain_core.messages import ToolMessage
+
+        from agent_graphs.tool_agent import CORRECTION_INSTRUCTION
+        from model_gateway import ModelRole
+
+        last = self.env.fakes[ModelRole.PRIVATE_DATA].calls[-1]
+        return sum(1 for m in last if isinstance(m, ToolMessage)
+                   and CORRECTION_INSTRUCTION in str(m.content))
+
+    def event_types(self):
+        return self.env.event_types()
+
+
+@pytest.fixture
+async def agent_env(graph_env):
+    return AgentEnv(graph_env)
+
+
+@pytest.fixture
+async def agent_env_slow_tool(graph_env, monkeypatch):
+    import asyncio
+
+    from pydantic import BaseModel
+
+    from domain import UseCase
+    from model_gateway.policy import POLICIES
+    from tool_contracts import ToolSpec
+
+    agent = AgentEnv(graph_env)
+
+    class Empty(BaseModel):
+        pass
+
+    async def slow(args, ctx):
+        agent.slow_calls += 1
+        await asyncio.sleep(1)
+        return Empty()
+
+    graph_env.deps.tools.register(ToolSpec(
+        name="slow", purpose="langsam", input_model=Empty, output_model=Empty,
+        use_cases=frozenset({UseCase.BENEFIT_HISTORY}), data_classification="internal",
+        has_side_effect=False, timeout_s=0.01, error_codes=frozenset({"timeout"}),
+        idempotent=True), slow)
+    policy = POLICIES[UseCase.BENEFIT_HISTORY]
+    monkeypatch.setitem(POLICIES, UseCase.BENEFIT_HISTORY, policy.model_copy(
+        update={"allowed_tools": policy.allowed_tools | {"slow"}}))
+    return agent

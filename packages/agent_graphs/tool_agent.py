@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from agent_graphs.runtime import TurnContext
 from domain import UseCase
+from domain.texts import t
 from model_gateway.policy import POLICIES, role_for
 from tool_contracts import ToolCallContext, ToolResult
 
@@ -50,18 +51,40 @@ def pending_for(turn: TurnContext, tool_name: str, args: dict) -> PendingAction:
                          args=args, summary=summary, data=args)
 
 
+CORRECTION_INSTRUCTION = (
+    "The previous tool call was invalid. Check the tool name and the argument schema, "
+    "then call the tool once more with corrected arguments, or answer without tools."
+)
+
+
+def _correction(result: dict) -> str:
+    return json.dumps({**result, "instruction": CORRECTION_INSTRUCTION})
+
+
 async def run_tool_agent(*, turn: TurnContext, use_case: UseCase, system_prompt: str,
                          messages: list[BaseMessage], insured_person_id: str,
                          conversation_id: str, max_rounds: int = 3) -> ToolAgentOutcome:
-    """Model ↔ tool loop. Tools only run through the validating ToolRegistry."""
+    """Model <-> tool loop (Spec 4.9).
+
+    - Only tools allowed by the use-case policy are offered and executed.
+    - An invalid call (bad arguments, unknown or disallowed tool) gets one correction
+      round; a second invalid call in the same turn aborts.
+    - Side-effect tools are never executed here; they become a PendingAction.
+    - Timeouts are reported to the model and never retried automatically.
+    """
     deps = turn.deps
-    names = [n for n in deps.tools.names() if use_case in deps.tools.spec(n).use_cases]
+    registered = set(deps.tools.names())
+    names = sorted(POLICIES[use_case].allowed_tools & registered)
     tools = deps.tools.openai_tools(names)
     role = role_for(use_case, "answer")
     convo: list[BaseMessage] = [SystemMessage(system_prompt), *messages]
     results: list[ToolResult] = []
+    invalid_calls = 0
     ctx = tool_context(turn, {"insured_person_id": insured_person_id,
                               "conversation_id": conversation_id})
+    aborted = ToolAgentOutcome(answer=t("errors.tool_failed"), tool_results=results,
+                               aborted=True)
+
     for _ in range(max_rounds):
         reply: AIMessage = await turn.gateway.with_tools(role, convo, tools, purpose="answer",
                                                          usage=turn.usage)
@@ -69,19 +92,26 @@ async def run_tool_agent(*, turn: TurnContext, use_case: UseCase, system_prompt:
             return ToolAgentOutcome(answer=str(reply.content), tool_results=results)
         convo.append(reply)
         for call in reply.tool_calls:
-            if call["name"] not in names:
+            name, args = call["name"], call.get("args") or {}
+            if name not in names:
                 await turn.emit("security.tool.denied", {"use_case": use_case.value},
                                 actor_type="system", data_classification="internal",
-                                tool_name=call["name"])
-                content = json.dumps({"status": "rejected", "error_code": "tool_not_allowed"})
-            elif needs_confirmation(turn, use_case, call["name"]):
-                # Never execute side effects here; the graph asks the person first.
+                                tool_name=name)
+                invalid_calls += 1
+                if invalid_calls > 1:
+                    return aborted
+                content = _correction({"status": "rejected", "error_code": "tool_not_allowed"})
+            elif needs_confirmation(turn, use_case, name):
                 return ToolAgentOutcome(answer=None, tool_results=results,
-                                        pending=pending_for(turn, call["name"],
-                                                            call.get("args") or {}))
+                                        pending=pending_for(turn, name, args))
             else:
-                result = await deps.tools.execute(call["name"], call.get("args") or {}, ctx)
+                result = await deps.tools.execute(name, args, ctx)
                 results.append(result)
                 content = result.model_dump_json()
+                if result.error_code == "invalid_arguments":
+                    invalid_calls += 1
+                    if invalid_calls > 1:
+                        return aborted
+                    content = _correction(result.model_dump(mode="json"))
             convo.append(ToolMessage(content=content, tool_call_id=call["id"]))
-    return ToolAgentOutcome(answer=None, tool_results=results, aborted=True)
+    return aborted
