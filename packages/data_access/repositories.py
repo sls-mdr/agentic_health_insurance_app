@@ -100,3 +100,30 @@ class ConversationRepository:
         if row is None:
             return None
         return ConversationRow(row.session_id, row.id, row.person_id)
+
+
+class ContactPointRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def for_region(self, region: str, kind: str | None = None) -> list[m.ContactPoint]:
+        stmt = select(m.ContactPoint).where(m.ContactPoint.region == region)
+        if kind:
+            stmt = stmt.where(m.ContactPoint.kind == kind)
+        return list((await self._s.scalars(stmt.order_by(m.ContactPoint.id))).all())
+
+    async def get(self, contact_point_id: str) -> m.ContactPoint | None:
+        return await self._s.get(m.ContactPoint, contact_point_id)
+
+
+class CallbackRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._s = session
+
+    async def find_by_key(self, key: str) -> m.CallbackRequest | None:
+        return await self._s.scalar(
+            select(m.CallbackRequest).where(m.CallbackRequest.idempotency_key == key))
+
+    async def add(self, row: m.CallbackRequest) -> None:
+        self._s.add(row)
+        await self._s.flush()

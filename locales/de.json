@@ -14,7 +14,8 @@
     "internal": "Etwas ist schiefgelaufen. Bitte versuchen Sie es noch einmal.",
     "policy": "Diese Anfrage kann ich aus Sicherheitsgründen nicht bearbeiten.",
     "tool_failed": "Ich konnte die Daten gerade nicht abrufen. Bitte formulieren Sie Ihre Frage noch einmal.",
-    "rate_limited": "Sie haben viele Nachrichten in kurzer Zeit geschickt. Bitte warten Sie einen Moment."
+    "rate_limited": "Sie haben viele Nachrichten in kurzer Zeit geschickt. Bitte warten Sie einen Moment.",
+    "write_failed": "Ich konnte Ihre Anfrage gerade nicht speichern. Es wurde nichts angelegt. Bitte versuchen Sie es später noch einmal."
   },
   "disclaimer": {
     "general": "Alle Daten sind fiktiv. Diese App stellt keine Diagnosen, gibt keine individuelle Behandlungsempfehlung und keine Rechtsberatung."
@@ -66,6 +67,8 @@
       }
     },
     "offer_callback": "Möchten Sie, dass eine Pflegeberatung Sie zurückruft? Dann schreiben Sie einfach „Ja, bitte Rückruf“.",
-    "next_steps_heading": "Nächste Schritte"
+    "next_steps_heading": "Nächste Schritte",
+    "callback_summary": "Rückruf zur Pflegeberatung durch {name}",
+    "callback_done": "Ihr Rückruf ist angefragt. {name} meldet sich bei Ihnen."
   }
 }

@@ -226,3 +226,52 @@ async def care_env_complete_slots(graph_env):
 
     env.run = run
     return env
+
+
+class CareOfferedEnv(CareEnv):
+    """A care flow that already offered a callback; run() scripts the callback agent."""
+
+    async def offer(self) -> None:
+        from domain.care import CareSlots
+
+        self.script_collect(CareSlots(**COMPLETE_SLOTS))
+        await CareEnv.run(self, "Meine Mutter braucht Hilfe beim Waschen.")
+
+    async def run(self, text: str, **kw):
+        from langchain_core.messages import AIMessage
+
+        from agent_graphs.nodes.route_intent import RouteDecision
+        from domain import Intent
+        from model_gateway import ModelRole
+
+        self.env.script(ModelRole.PRIVATE_DATA, [
+            RouteDecision(intent=Intent.UNCLEAR, confidence=0.4),
+            AIMessage("", tool_calls=[{"name": "find_contact_point", "args": {}, "id": "f1"}]),
+            AIMessage("", tool_calls=[{"name": "request_callback",
+                                       "args": {"contact_point_id": "CP-sachsen-bs",
+                                                "topic": "Pflegeberatung"}, "id": "r1"}])])
+        kw.setdefault("person", "P005")
+        return await self.env.run(text, **kw)
+
+    async def resume(self, confirmation_id: str, decision: str):
+        return await self.env.resume(confirmation_id, decision, person="P005")
+
+    async def rows(self) -> int:
+        from sqlalchemy import func, select
+
+        from data_access.models import CallbackRequest
+
+        async with self.env.session_factory() as s:
+            return int(await s.scalar(select(func.count()).select_from(CallbackRequest)))
+
+
+@pytest.fixture
+async def care_env_offered(graph_env):
+    env = CareOfferedEnv(graph_env)
+    await env.offer()
+    return env
+
+
+@pytest.fixture
+async def care_env_offered_kafka_down(care_env_offered):
+    return care_env_offered

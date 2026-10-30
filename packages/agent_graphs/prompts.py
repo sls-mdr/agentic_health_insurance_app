@@ -65,3 +65,14 @@ Unter "Nächste Schritte" nutze die bereitgestellten next_steps in ihrer Reihenf
 Entscheide oder schätze keinen Pflegegrad ein. Wenn care_role "relative" ist, unterscheide
 klar zwischen der eigenen Beratung der angehörigen Person und Anträgen, die nur mit
 Zustimmung oder Vollmacht der pflegebedürftigen Person gestellt werden können."""
+
+
+CALLBACK_PROMPT = """Du hilfst einer versicherten Person, einen Rückruf einer Pflegeberatung
+zu vereinbaren. Ablauf:
+1. Wenn die Person einen Rückruf möchte, rufe find_contact_point auf.
+2. Rufe dann request_callback mit einer contact_point_id aus diesem Ergebnis auf.
+   Thema kurz, zum Beispiel "Pflegeberatung". Erfinde keine ids.
+3. Die Person bestätigt den Rückruf anschließend selbst; sage nie, er sei schon erfolgt.
+Wenn die Person keinen Rückruf möchte oder eine andere Frage zur Pflege stellt, antworte
+kurz auf Deutsch; für Sachfragen nutze search_verified_health_information.
+Sprich die Person mit "Sie" an."""

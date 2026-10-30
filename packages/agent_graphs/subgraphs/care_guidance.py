@@ -1,7 +1,8 @@
 """Care guidance (use case 6, Story 6 without step 11).
 
 care_collect (clarify role and needs, max 3 questions) → care_rag_answer (RAG with the
-reasoning model, rule-based next steps) → care_offer (offer a callback)."""
+reasoning model, rule-based next steps) → care_offer (offer a callback).
+Once a callback was offered, the next turn goes to care_callback (confirmed callback)."""
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -10,11 +11,13 @@ from langgraph.runtime import Runtime
 from pydantic import BaseModel
 
 from agent_graphs.guard import guard_node
-from agent_graphs.prompts import CARE_ANSWER_INSTRUCTIONS
+from agent_graphs.prompts import CALLBACK_PROMPT, CARE_ANSWER_INSTRUCTIONS
 from agent_graphs.prompts import CARE_COLLECT as PROMPTS_CARE_COLLECT
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
-from data_access import ProfileRepository
+from agent_graphs.tool_agent import PendingAction, run_tool_agent
+from agent_graphs.tools.care import mask_phone
+from data_access import ContactPointRepository, ProfileRepository
 from domain import InsuredProfile, UseCase
 from domain.care import CareSlots, NextStep, derive_next_steps, merge_slots, next_missing_slot
 from domain.texts import t
@@ -160,12 +163,56 @@ def _after_answer(state: MainState) -> str:
     return "offer" if state.get("tool_results") else "end"
 
 
+async def care_callback(state: MainState, runtime: Runtime[TurnContext]) -> dict:
+    """After the callback offer: a PRIVATE_DATA tool agent finds the contact point and
+    proposes request_callback, which always waits for the person's confirmation."""
+    turn = runtime.context
+    outcome = await run_tool_agent(
+        turn=turn, use_case=UseCase.CARE_GUIDANCE, system_prompt=CALLBACK_PROMPT,
+        messages=state.get("messages", [])[-HISTORY_TURNS:],
+        insured_person_id=state["insured_person_id"],
+        conversation_id=state["conversation_id"])
+    results = [r.model_dump(mode="json") for r in outcome.tool_results]
+    if outcome.pending is not None:
+        pending = await describe_callback(turn, state, outcome.pending)
+        return {"active_use_case": UseCase.CARE_GUIDANCE.value, "tool_results": results,
+                "pending": pending.model_dump()}
+    # answered without a callback (e.g. "nein danke" or a follow-up question): flow ends
+    return {"active_use_case": UseCase.CARE_GUIDANCE.value, "tool_results": results,
+            "answer": outcome.answer or t("errors.tool_failed"), "care": {},
+            "awaiting_input": False}
+
+
+async def describe_callback(turn: TurnContext, state: MainState,
+                            pending: PendingAction) -> PendingAction:
+    """Human-readable confirmation: purpose, contact point, topic, time, masked phone."""
+    async with turn.deps.session_factory() as session:
+        point = await ContactPointRepository(session).get(
+            str(pending.args.get("contact_point_id", "")))
+        profile = await ProfileRepository(session).get(state["insured_person_id"])
+    times = {"morning": "vormittags", "afternoon": "nachmittags", "any": "egal"}
+    data = {"contact_point": point.name if point else pending.args.get("contact_point_id"),
+            "topic": pending.args.get("topic", ""),
+            "preferred_time": times.get(pending.args.get("preferred_time", "any"), "egal"),
+            "phone": mask_phone(profile.phone) if profile else ""}
+    name = point.name if point else ""
+    return pending.model_copy(update={"summary": t("care.callback_summary", name=name),
+                                      "data": data})
+
+
+def _entry(state: MainState) -> str:
+    return "callback" if (state.get("care") or {}).get("callback_offered") else "collect"
+
+
 def build_care_subgraph():
     g = StateGraph(MainState, context_schema=TurnContext)
     g.add_node("care_collect", guard_node(care_collect))
     g.add_node("care_rag_answer", guard_node(care_rag_answer))
     g.add_node("care_offer", care_offer)
-    g.add_edge(START, "care_collect")
+    g.add_node("care_callback", guard_node(care_callback))
+    g.add_conditional_edges(START, _entry, {"callback": "care_callback",
+                                            "collect": "care_collect"})
+    g.add_edge("care_callback", END)
     g.add_conditional_edges("care_collect", _after_collect,
                             {"end": END, "answer": "care_rag_answer"})
     g.add_conditional_edges("care_rag_answer", _after_answer,

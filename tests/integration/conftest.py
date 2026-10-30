@@ -28,3 +28,74 @@ def settings():
         return Settings(model_private_data="unset", model_cloud_standard="unset",
                         model_cloud_reasoning="unset")
 
+
+
+def _db_url() -> str:
+    return os.environ.get("DATABASE_URL", "postgresql+psycopg://kk:kk@localhost:5432/kk")
+
+
+TEST_KEYS = ("conf-1", "conf-2", "conf-3")
+
+
+@pytest.fixture
+async def tool_ctx_db():
+    """ToolCallContext for P005 on the real database; removes rows of test keys."""
+    from datetime import date
+
+    from sqlalchemy import delete
+
+    from data_access.models import CallbackRequest
+    from event_contracts import EventContext, InMemoryEventPublisher
+    from tool_contracts import ToolCallContext
+
+    engine = make_engine(_db_url())
+    factory = make_session_factory(engine)
+
+    async def cleanup():
+        async with factory() as s:
+            await s.execute(delete(CallbackRequest).where(
+                CallbackRequest.idempotency_key.in_(TEST_KEYS)))
+            await s.commit()
+
+    await cleanup()
+    ctx = ToolCallContext(insured_person_id="P005", conversation_id="it-care",
+                          events=EventContext(correlation_id="c", conversation_id="it-care",
+                                              insured_person_id="P005"),
+                          publisher=InMemoryEventPublisher(), session_factory=factory,
+                          today=date(2026, 10, 30))
+    yield ctx
+    await cleanup()
+    await engine.dispose()
+
+
+async def cp_id_for_async(person_id: str, foreign: bool = False) -> str:
+    from sqlalchemy import select
+
+    from data_access.models import Address, ContactPoint
+
+    engine = make_engine(_db_url())
+    async with make_session_factory(engine)() as s:
+        region = await s.scalar(select(Address.region).where(
+            Address.person_id == person_id, Address.kind == "home"))
+        op = ContactPoint.region != region if foreign else ContactPoint.region == region
+        cp = await s.scalar(select(ContactPoint.id).where(op).order_by(ContactPoint.id))
+    await engine.dispose()
+    return cp
+
+
+async def count_callbacks(person_id: str, key: str | None = None) -> int:
+    from sqlalchemy import func, select
+
+    from data_access.models import CallbackRequest
+
+    engine = make_engine(_db_url())
+    async with make_session_factory(engine)() as s:
+        stmt = select(func.count()).select_from(CallbackRequest).where(
+            CallbackRequest.person_id == person_id)
+        if key:
+            stmt = stmt.where(CallbackRequest.idempotency_key == key)
+        else:
+            stmt = stmt.where(CallbackRequest.idempotency_key.in_(TEST_KEYS))
+        n = await s.scalar(stmt)
+    await engine.dispose()
+    return int(n or 0)

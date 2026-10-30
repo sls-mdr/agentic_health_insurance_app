@@ -53,9 +53,25 @@ async def execute_confirmed(state: MainState, runtime: Runtime[TurnContext]) -> 
                                      "return_to": pending.data.get("return_to")}}
     ctx = tool_context(turn, state, idempotency_key=pending.confirmation_id)
     result = await turn.deps.tools.execute(pending.tool_name or "", pending.args, ctx)
-    answer = t("confirm.done") if result.status == "success" else t("errors.tool_failed")
+    answer = result_text(result)
     return {**done, "answer": answer,
             "tool_results": [*(state.get("tool_results") or []), result.model_dump(mode="json")]}
+
+
+_SUCCESS_TEXT = {
+    "request_callback": lambda facts: t("care.callback_done",
+                                        name=facts.get("contact_point_name", "")),
+}
+
+
+def result_text(result) -> str:
+    """Tool-specific success text; a failed write never claims success."""
+    if result.status == "success":
+        make = _SUCCESS_TEXT.get(result.tool_name)
+        return make(result.facts) if make else t("confirm.done")
+    if result.error_code == "audit_unavailable":
+        return t("errors.write_failed")
+    return t("errors.tool_failed")
 
 
 def after_execute(state: MainState) -> str:
