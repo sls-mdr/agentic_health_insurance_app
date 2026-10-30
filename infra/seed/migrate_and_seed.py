@@ -63,6 +63,9 @@ def main() -> None:
     s = InfraSettings()
     migrate()  # alembic env runs its own event loop, so it must run outside ours
     asyncio.run(main_async(s))
+    from infra.seed.ingest_knowledge import main as ingest
+
+    ingest()  # last: needs Chroma and the OpenRouter key; skips unchanged chunks
 
 
 if __name__ == "__main__":

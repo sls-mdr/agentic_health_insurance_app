@@ -74,11 +74,14 @@ services:
     build: {context: ../.., dockerfile: infra/compose/Dockerfile}
     image: kk-app:local
     command: ["python", "infra/seed/migrate_and_seed.py"]
+    env_file: ../../.env
     environment: *app-env
+    volumes: ["../../knowledge:/app/knowledge:ro"]
     restart: "no"
     depends_on:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
+      chromadb: {condition: service_healthy}
 
   orchestrator-api:
     image: kk-app:local
