@@ -26,22 +26,29 @@ def private_provider_prefs(mode: str) -> dict:
 
 
 class ModelRegistry:
-    """Maps model roles to concrete OpenRouter models. M0: PRIVATE_DATA only."""
+    """Maps model roles to concrete OpenRouter models.
+
+    Specs are built on access so a degraded private route (probe) takes effect at once.
+    """
 
     def __init__(self, settings: Settings) -> None:
-        self._specs = {
-            ModelRole.PRIVATE_DATA: ModelSpec(
-                role=ModelRole.PRIVATE_DATA,
-                model_name=settings.model_private_data,
-                base_url=settings.openrouter_base_url,
-                provider_prefs=private_provider_prefs(settings.private_route_mode),
-                timeout_s=settings.model_timeout_s,
-                max_retries=settings.model_max_retries,
-            ),
-        }
+        self.settings = settings
 
     def spec(self, role: ModelRole) -> ModelSpec:
-        return self._specs[role]
+        s = self.settings
+        common = {"base_url": s.openrouter_base_url, "timeout_s": s.model_timeout_s,
+                  "max_retries": s.model_max_retries}
+        if role == ModelRole.PRIVATE_DATA:
+            return ModelSpec(role=role, model_name=s.model_private_data,
+                             provider_prefs=private_provider_prefs(s.private_route_mode),
+                             **common)
+        if role == ModelRole.CLOUD_STANDARD:
+            return ModelSpec(role=role, model_name=s.model_cloud_standard, provider_prefs={},
+                             **common)
+        if role == ModelRole.CLOUD_REASONING:
+            return ModelSpec(role=role, model_name=s.model_cloud_reasoning, provider_prefs={},
+                             reasoning={"effort": "medium"}, **common)
+        raise KeyError(role)
 
 
 ChatFactory = Callable[[ModelSpec], BaseChatModel]

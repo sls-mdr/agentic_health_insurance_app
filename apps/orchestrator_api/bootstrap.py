@@ -14,6 +14,7 @@ from app_settings import get_settings
 from data_access import make_engine, make_session_factory
 from event_contracts import KafkaEventPublisher
 from model_gateway import ModelGateway, ModelRegistry, openrouter_chat_factory
+from model_gateway.probe import probe_private_route
 from orchestrator_api.service import ChatService
 from orchestrator_api.state import AppState
 
@@ -31,7 +32,10 @@ async def build_production_state(app) -> AppState:
         kafka_ok["started"] = True
     except Exception as exc:  # read-only answers keep working without Kafka
         logger.warning("kafka_start_failed", error=str(exc))
-    gateway = ModelGateway(ModelRegistry(settings), openrouter_chat_factory(settings))
+    registry = ModelRegistry(settings)
+    factory = openrouter_chat_factory(settings)
+    private_route = await probe_private_route(registry, factory)
+    gateway = ModelGateway(registry, factory)
     deps = GraphDeps(gateway=gateway, tools=build_tool_registry(), publisher=publisher,
                      session_factory=session_factory, store=None, settings=settings)
     stack = AsyncExitStack()
@@ -41,10 +45,11 @@ async def build_production_state(app) -> AppState:
         AsyncPostgresSaver.from_conn_string(settings.checkpoint_db_url))
     graph = build_main_graph(deps, checkpointer)
     state = AppState(chat_service=ChatService(graph, deps, session_factory), stack=stack)
-    logger.info("private_route_mode", mode=settings.private_route_mode)
+    logger.info("private_route_mode", mode=settings.private_route_mode, probe=private_route)
 
     async def readiness() -> dict[str, bool]:
-        result = {"postgres": False, "chroma": False, "kafka": kafka_ok["started"]}
+        result = {"postgres": False, "chroma": False, "kafka": kafka_ok["started"],
+                  "private_route": private_route != "unavailable"}
         try:
             async with engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
