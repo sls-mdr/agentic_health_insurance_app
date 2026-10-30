@@ -1,0 +1,2 @@
+## § 86 Änderung während des Vorverfahrens (SGG)
+Wird während des Vorverfahrens der Verwaltungsakt abgeändert, so wird auch der neue Verwaltungsakt Gegenstand des Vorverfahrens; er ist der Stelle, die über den Widerspruch entscheidet, unverzüglich mitzuteilen.
