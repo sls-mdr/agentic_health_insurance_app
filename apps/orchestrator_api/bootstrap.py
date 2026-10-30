@@ -1,0 +1,64 @@
+"""Production wiring: Postgres, Kafka, checkpointer, OpenRouter gateway."""
+
+from contextlib import AsyncExitStack
+
+import httpx
+import structlog
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from sqlalchemy import text
+
+from agent_graphs.main_graph import build_main_graph
+from agent_graphs.runtime import GraphDeps
+from agent_graphs.tools import build_tool_registry
+from app_settings import get_settings
+from data_access import make_engine, make_session_factory
+from event_contracts import KafkaEventPublisher
+from model_gateway import ModelGateway, ModelRegistry, openrouter_chat_factory
+from orchestrator_api.service import ChatService
+from orchestrator_api.state import AppState
+
+logger = structlog.get_logger(__name__)
+
+
+async def build_production_state(app) -> AppState:
+    settings = get_settings()
+    engine = make_engine(settings.database_url)
+    session_factory = make_session_factory(engine)
+    publisher = KafkaEventPublisher(settings.kafka_bootstrap)
+    kafka_ok = {"started": False}
+    try:
+        await publisher.start()
+        kafka_ok["started"] = True
+    except Exception as exc:  # read-only answers keep working without Kafka
+        logger.warning("kafka_start_failed", error=str(exc))
+    gateway = ModelGateway(ModelRegistry(settings), openrouter_chat_factory(settings))
+    deps = GraphDeps(gateway=gateway, tools=build_tool_registry(), publisher=publisher,
+                     session_factory=session_factory, store=None, settings=settings)
+    stack = AsyncExitStack()
+    stack.push_async_callback(engine.dispose)
+    stack.push_async_callback(publisher.stop)
+    checkpointer = await stack.enter_async_context(
+        AsyncPostgresSaver.from_conn_string(settings.checkpoint_db_url))
+    graph = build_main_graph(deps, checkpointer)
+    state = AppState(chat_service=ChatService(graph, deps, session_factory), stack=stack)
+    logger.info("private_route_mode", mode=settings.private_route_mode)
+
+    async def readiness() -> dict[str, bool]:
+        result = {"postgres": False, "chroma": False, "kafka": kafka_ok["started"]}
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+            result["postgres"] = True
+        except Exception:
+            pass
+        try:
+            async with httpx.AsyncClient(timeout=3) as client:
+                r = await client.get(
+                    f"http://{settings.chroma_host}:{settings.chroma_port}/api/v2/heartbeat")
+                result["chroma"] = r.status_code == 200
+        except httpx.HTTPError:
+            pass
+        return result
+
+    state.readiness = readiness
+    return state

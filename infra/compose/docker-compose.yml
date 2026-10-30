@@ -80,7 +80,21 @@ services:
       postgres: {condition: service_healthy}
       kafka: {condition: service_healthy}
 
-  # orchestrator-api: enabled in Task 0.8
+  orchestrator-api:
+    image: kk-app:local
+    command: ["uvicorn", "orchestrator_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: ../../.env
+    environment: *app-env
+    ports: ["8000:8000"]
+    depends_on:
+      migration: {condition: service_completed_successfully}
+      chromadb: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   # streamlit-ui: enabled in Task 0.9
 
 volumes:
