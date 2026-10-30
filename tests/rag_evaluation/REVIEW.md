@@ -27,3 +27,5 @@ Design 6.14 asks the project owner to review ~15 rows; until then `reviewed: tru
 | care_knowledge-012 | asks for the web page's "as of" date |
 
 Note: the first care set picked up image copyright captions from the BMG page; the extractor now drops figures/credits and the set was regenerated.
+
+**Full evaluation (2026-10-31)** ran on the 33 kept rows per collection of these model-reviewed sets. Please record your own review of ~15 rows here (who, date, rows dropped); rerun `scripts/eval_rag.py` afterwards if rows change.

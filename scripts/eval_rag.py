@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 REPORT = ROOT / "docs" / "rag_eval_results.md"
 TESTSETS = ROOT / "tests" / "rag_evaluation"
+INTERPRETATION = TESTSETS / "interpretation.md"  # hand-written reading of the latest run
 
 
 class EvalSummary(BaseModel):
@@ -101,7 +102,11 @@ async def _answers(collection: str, rows: list[dict], use_translation: bool) -> 
     return out
 
 
-def _score(samples: list[dict]) -> dict[str, float]:
+def load_ragas() -> dict:
+    """ragas needs the compat shim installed before its first import."""
+    from scripts.ragas_compat import install
+
+    install()
     from ragas import EvaluationDataset, evaluate
     from ragas.embeddings import LangchainEmbeddingsWrapper
     from ragas.llms import LangchainLLMWrapper
@@ -113,22 +118,32 @@ def _score(samples: list[dict]) -> dict[str, float]:
     )
     from ragas.run_config import RunConfig
 
-    import scripts.ragas_compat  # noqa: F401  (must precede ragas)
+    return {"EvaluationDataset": EvaluationDataset, "evaluate": evaluate,
+            "LangchainEmbeddingsWrapper": LangchainEmbeddingsWrapper,
+            "LangchainLLMWrapper": LangchainLLMWrapper, "Faithfulness": Faithfulness,
+            "ResponseRelevancy": ResponseRelevancy,
+            "LLMContextPrecisionWithReference": LLMContextPrecisionWithReference,
+            "LLMContextRecall": LLMContextRecall, "RunConfig": RunConfig}
+
+
+def _score(samples: list[dict]) -> dict[str, float]:
     from app_settings import get_settings
     from model_gateway import ModelRegistry, ModelRole, openrouter_chat_factory
     from model_gateway.embeddings import make_embeddings
 
+    r = load_ragas()
     settings = get_settings()
     judge = openrouter_chat_factory(settings)(ModelRegistry(settings).spec(
         ModelRole.CLOUD_STANDARD))
-    dataset = EvaluationDataset.from_list([
+    dataset = r["EvaluationDataset"].from_list([
         {k: s[k] for k in ("user_input", "response", "retrieved_contexts", "reference")}
         for s in samples])
-    result = evaluate(dataset, metrics=[Faithfulness(), ResponseRelevancy(),
-                                        LLMContextPrecisionWithReference(), LLMContextRecall()],
-                      llm=LangchainLLMWrapper(judge),
-                      embeddings=LangchainEmbeddingsWrapper(make_embeddings(settings)),
-                      run_config=RunConfig(max_workers=4, timeout=180), show_progress=False)
+    result = r["evaluate"](
+        dataset, metrics=[r["Faithfulness"](), r["ResponseRelevancy"](),
+                          r["LLMContextPrecisionWithReference"](), r["LLMContextRecall"]()],
+        llm=r["LangchainLLMWrapper"](judge),
+        embeddings=r["LangchainEmbeddingsWrapper"](make_embeddings(settings)),
+        run_config=r["RunConfig"](max_workers=4, timeout=180), show_progress=False)
     df = result.to_pandas()
 
     def mean(col: str) -> float:
@@ -173,9 +188,16 @@ def main() -> int:
         out.write_text(json.dumps({"summary": summary.model_dump(), "samples": samples},
                                   ensure_ascii=False, indent=2))
         print(summary.model_dump())
-    REPORT.write_text(render_report(_latest_results()), encoding="utf-8")
-    print(f"report: {REPORT}")
+    write_report()
     return 0
+
+
+def write_report() -> None:
+    text = render_report(_latest_results())
+    if INTERPRETATION.exists():
+        text += "\n" + INTERPRETATION.read_text(encoding="utf-8").strip() + "\n"
+    REPORT.write_text(text, encoding="utf-8")
+    print(f"report: {REPORT}")
 
 
 if __name__ == "__main__":

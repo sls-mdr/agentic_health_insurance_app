@@ -21,3 +21,10 @@ def test_report_handles_missing_cost_and_sorts():
                         cost_usd=None)]
     md = render_report(rows)
     assert md.index("care_knowledge") < md.index("legal_knowledge") and "| – |" in md
+
+
+def test_ragas_loads_with_shim():
+    from scripts.eval_rag import load_ragas
+
+    ragas = load_ragas()
+    assert {"evaluate", "Faithfulness", "LangchainLLMWrapper"} <= set(ragas)
