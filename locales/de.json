@@ -42,6 +42,28 @@
       "support_need": "Wobei wird im Alltag Hilfe gebraucht, zum Beispiel beim Waschen, Anziehen oder im Haushalt?",
       "has_care_level": "Gibt es schon einen Pflegegrad?",
       "living_situation": "Wie ist die Wohnsituation? Lebt die Person allein, mit Ihnen oder in einer Einrichtung?"
+    },
+    "step": {
+      "pflegeberatung": {
+        "title": "Kostenlose Pflegeberatung nutzen",
+        "detail": "Eine Pflegeberaterin oder ein Pflegeberater hilft, passende Leistungen zu finden und einen Versorgungsplan zu erstellen. Die Beratung ist freiwillig und kostenlos, auch zu Hause."
+      },
+      "pflegegrad_beantragen": {
+        "title": "Pflegegrad beantragen",
+        "detail": "Stellen Sie einen Antrag bei der Pflegekasse. Danach prüft der Medizinische Dienst, wie selbstständig die Person im Alltag ist. Leistungen gibt es frühestens ab dem Antragsmonat."
+      },
+      "rolle_klaeren": {
+        "title": "Eigene Rolle und Vollmachten klären",
+        "detail": "Als angehörige Person haben Sie einen eigenen Anspruch auf Beratung. Anträge für die pflegebedürftige Person stellen Sie nur mit ihrem Einverständnis oder einer Vollmacht."
+      },
+      "entlastung": {
+        "title": "Entlastung prüfen: Verhinderungspflege und Kurzzeitpflege",
+        "detail": "Wenn die Pflege Sie stark belastet, kann eine Ersatzpflege oder eine Kurzzeitpflege helfen. Sprechen Sie das in der Pflegeberatung an."
+      },
+      "entlastungsbetrag": {
+        "title": "Entlastungsbetrag prüfen",
+        "detail": "Bei häuslicher Pflege gibt es einen Entlastungsbetrag für anerkannte Angebote zur Unterstützung im Alltag."
+      }
     }
   }
 }
