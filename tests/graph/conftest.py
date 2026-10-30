@@ -207,3 +207,22 @@ CARE_ANSWER = ("### Informationen\nPflegeberatung ist kostenlos [1].\n\n"
 @pytest.fixture
 async def care_env(graph_env):
     return CareEnv(graph_env)
+
+
+COMPLETE_SLOTS = dict(care_role="relative", relation="Mutter", support_need="Waschen",
+                      has_care_level=False, living_situation="lebt allein zu Hause")
+
+
+@pytest.fixture
+async def care_env_complete_slots(graph_env):
+    from domain.care import CareSlots
+
+    env = CareEnv(graph_env)
+    original = env.run
+
+    async def run(text, **kw):
+        env.script_collect(CareSlots(**COMPLETE_SLOTS))
+        return await original(text, **kw)
+
+    env.run = run
+    return env

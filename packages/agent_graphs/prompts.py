@@ -54,3 +54,14 @@ Fülle nur Felder, die sich klar aus den Nachrichten ergeben; sonst null. Erfind
 - acute_burden: Belastung der pflegenden Person: "low", "medium" oder "high".
 - desired_counseling: gewünschte Beratungsform, zum Beispiel "telefonisch".
 Namen, Nummern und Adressen gehören in kein Feld."""
+
+
+CARE_ANSWER_INSTRUCTIONS = """Antworte einfühlsam und ruhig. Gliedere die Antwort genau in
+diese drei Abschnitte mit diesen Überschriften:
+### Informationen
+### Offene Fragen
+### Nächste Schritte
+Unter "Nächste Schritte" nutze die bereitgestellten next_steps in ihrer Reihenfolge.
+Entscheide oder schätze keinen Pflegegrad ein. Wenn care_role "relative" ist, unterscheide
+klar zwischen der eigenen Beratung der angehörigen Person und Anträgen, die nur mit
+Zustimmung oder Vollmacht der pflegebedürftigen Person gestellt werden können."""

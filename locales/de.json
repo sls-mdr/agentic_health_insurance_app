@@ -64,6 +64,8 @@
         "title": "Entlastungsbetrag prüfen",
         "detail": "Bei häuslicher Pflege gibt es einen Entlastungsbetrag für anerkannte Angebote zur Unterstützung im Alltag."
       }
-    }
+    },
+    "offer_callback": "Möchten Sie, dass eine Pflegeberatung Sie zurückruft? Dann schreiben Sie einfach „Ja, bitte Rückruf“.",
+    "next_steps_heading": "Nächste Schritte"
   }
 }
