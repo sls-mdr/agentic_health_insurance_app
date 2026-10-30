@@ -15,6 +15,7 @@ class ModelSpec(BaseModel):
     supports_tools: bool = True
     strict_schema: bool = True
     reasoning: dict | None = None
+    temperature: float | None = None  # None: provider default (reasoning models)
     timeout_s: float
     max_retries: int
 
@@ -41,10 +42,10 @@ class ModelRegistry:
         if role == ModelRole.PRIVATE_DATA:
             return ModelSpec(role=role, model_name=s.model_private_data,
                              provider_prefs=private_provider_prefs(s.private_route_mode),
-                             **common)
+                             temperature=0.0, **common)
         if role == ModelRole.CLOUD_STANDARD:
             return ModelSpec(role=role, model_name=s.model_cloud_standard, provider_prefs={},
-                             **common)
+                             temperature=0.0, **common)
         if role == ModelRole.CLOUD_REASONING:
             return ModelSpec(role=role, model_name=s.model_cloud_reasoning, provider_prefs={},
                              reasoning={"effort": "medium"}, **common)
@@ -61,7 +62,9 @@ def openrouter_chat_factory(settings: Settings) -> ChatFactory:
         extra_body: dict = {"provider": spec.provider_prefs, "usage": {"include": True}}
         if spec.reasoning is not None:
             extra_body["reasoning"] = spec.reasoning
+        kwargs = {"temperature": spec.temperature} if spec.temperature is not None else {}
         return ChatOpenAI(
+            **kwargs,
             model=spec.model_name,
             base_url=spec.base_url,
             api_key=settings.openrouter_api_key,

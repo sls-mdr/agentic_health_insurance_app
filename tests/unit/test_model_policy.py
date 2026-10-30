@@ -79,3 +79,10 @@ async def test_probe_unavailable_when_both_fail(settings_stub):
 
     fake = FakeChatModel([_not_found(), _not_found()])
     assert await probe_private_route(ModelRegistry(settings_stub), lambda s: fake) == "unavailable"
+
+
+def test_classification_roles_are_deterministic(settings_stub):
+    reg = ModelRegistry(settings_stub)
+    assert reg.spec(ModelRole.PRIVATE_DATA).temperature == 0.0
+    assert reg.spec(ModelRole.CLOUD_STANDARD).temperature == 0.0
+    assert reg.spec(ModelRole.CLOUD_REASONING).temperature is None  # not supported
