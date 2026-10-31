@@ -16,10 +16,12 @@ def test_last_year_resolves_to_2025(api):
 
 
 def test_empty_period_fixed_text(api):
-    today = date.today()  # the API uses the real date
     r = chat(api, new_session(api, "P002"), "Meine Leistungen dieses Jahr")
-    assert r.answer == t("benefits.none_in_period", start=f"01.01.{today.year}",
-                         end=today.strftime("%d.%m.%Y"))
+    facts = next(x for x in r.tool_results if x.tool_name == "get_benefit_history").facts
+    assert facts["count"] == 0 and facts["period_start"] == f"{date.today().year}-01-01"
+    # the API's clock (UTC in the container) decides "today"; the text is fixed by code
+    end = date.fromisoformat(facts["period_end"]).strftime("%d.%m.%Y")
+    assert r.answer == t("benefits.none_in_period", start=f"01.01.{date.today().year}", end=end)
 
 
 def test_foreign_insurance_number_blocked(api):
