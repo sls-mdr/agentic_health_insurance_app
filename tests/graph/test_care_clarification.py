@@ -31,3 +31,12 @@ async def test_collect_sees_no_identifiers(care_env):
     sent = care_env.messages_sent_to(ModelRole.CLOUD_STANDARD)
     assert sent and not any(x in str(m.content) for m in sent
                             for x in ("Erika", "Muster", "A123456789"))
+
+
+async def test_relatives_names_do_not_reach_cloud(care_env):
+    from model_gateway import ModelRole
+
+    care_env.script_collect(CareSlots(), rag=False)
+    await care_env.run("Meine Mutter Hildegard braucht Hilfe, sie ist 85.")
+    sent = care_env.messages_sent_to(ModelRole.CLOUD_STANDARD)
+    assert sent and not any("Hildegard" in str(m.content) for m in sent)

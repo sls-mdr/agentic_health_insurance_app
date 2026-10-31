@@ -12,6 +12,11 @@ class ProfileRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._s = session
 
+    async def related_profiles(self, person_id: str) -> list[InsuredProfile]:
+        """Profiles linked via family_relation (e.g. the mother of a caring relative)."""
+        profiles = [await self.get(pid) for pid in await _related_ids(self._s, person_id)]
+        return [p for p in profiles if p is not None]
+
     async def list_profiles(self) -> list[ProfileSummary]:
         rows = (await self._s.scalars(select(m.InsuredPerson).order_by(m.InsuredPerson.id))).all()
         return [
@@ -40,6 +45,12 @@ class ProfileRepository:
             region=home.region if home else "",
             home_street=home.street if home else "",
         )
+
+
+async def _related_ids(session: AsyncSession, person_id: str) -> list[str]:
+    rows = (await session.scalars(select(m.FamilyRelation.related_person_id).where(
+        m.FamilyRelation.person_id == person_id))).all()
+    return sorted(set(rows))
 
 
 class BenefitRepository:

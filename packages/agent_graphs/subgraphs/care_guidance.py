@@ -4,7 +4,7 @@ care_collect (clarify role and needs, max 3 questions) → care_rag_answer (RAG 
 reasoning model, rule-based next steps) → care_offer (offer a callback).
 Once a callback was offered, the next turn goes to care_callback (confirmed callback)."""
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
@@ -40,35 +40,34 @@ async def load_profile(turn: TurnContext, person_id: str) -> InsuredProfile:
     return profile
 
 
-def scrubbed_history(state: MainState, profile: InsuredProfile) -> list[tuple[str, str]]:
-    """Earlier turns (without the current message), names and numbers scrubbed."""
-    msgs = [m for m in state.get("messages", [])[:-1]
-            if isinstance(m, (HumanMessage, AIMessage))][-2 * HISTORY_TURNS:]
-    return [("user" if isinstance(m, HumanMessage) else "assistant",
-             scrub_text(str(m.content), profile)) for m in msgs]
+async def load_related(turn: TurnContext, person_id: str) -> list[InsuredProfile]:
+    async with turn.deps.session_factory() as session:
+        return await ProfileRepository(session).related_profiles(person_id)
 
 
 class CareExtraction(BaseModel):
     slots: CareSlots
 
 
-def flow_text(state: MainState, profile: InsuredProfile) -> str:
+def flow_text(state: MainState, profile: InsuredProfile,
+              related: list[InsuredProfile] | None = None) -> str:
     """The person's messages of this conversation (last turns), scrubbed for cloud roles."""
     users = [m for m in state.get("messages", []) if isinstance(m, HumanMessage)]
-    return "\n".join(f"- {wrap_user(scrub_text(str(m.content), profile))}"
+    return "\n".join(f"- {wrap_user(scrub_text(str(m.content), profile, related or []))}"
                      for m in users[-HISTORY_TURNS:])
 
 
 async def care_collect(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     turn = runtime.context
     profile = await load_profile(turn, state["insured_person_id"])
+    related = await load_related(turn, state["insured_person_id"])
     care = dict(state.get("care") or {})
     old = CareSlots.model_validate(care.get("slots") or {})
     extraction = await turn.gateway.structured(
         role_for(UseCase.CARE_GUIDANCE, "care_collect"), CareExtraction,
         [SystemMessage(CARE_COLLECT_PROMPT),
          HumanMessage(f"Bisher bekannt: {old.model_dump_json(exclude_none=True)}\n"
-                      f"Nachrichten:\n{flow_text(state, profile)}")],
+                      f"Nachrichten:\n{flow_text(state, profile, related)}")],
         purpose="care_collect", usage=turn.usage)
     slots = merge_slots(old, extraction.slots)
     asked = list(care.get("asked") or [])
@@ -129,8 +128,9 @@ async def care_rag_answer(state: MainState, runtime: Runtime[TurnContext],
         role, {**slots.model_dump(), "region": profile.region,
                "next_steps": [s.model_dump() for s in steps]},
         POLICIES[UseCase.CARE_GUIDANCE].cloud_fields | {"next_steps"})
+    related = await load_related(turn, state["insured_person_id"])
     result = await run_rag(turn, RagRequest(
-        question=scrub_text(situation_question(slots), profile), history=[],
+        question=scrub_text(situation_question(slots), profile, related), history=[],
         collection="care_knowledge", use_case=UseCase.CARE_GUIDANCE, extra_facts=facts,
         answer_instructions=CARE_ANSWER_INSTRUCTIONS), config)
     await turn.emit("care.knowledge.retrieved",

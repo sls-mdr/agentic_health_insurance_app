@@ -2,6 +2,7 @@
 
 import copy
 import re
+from collections.abc import Sequence
 from typing import Any
 
 from domain import InsuredProfile
@@ -27,13 +28,22 @@ def _sub(text: str, value: str, placeholder: str) -> str:
     return re.sub(rf"(?<!\w){re.escape(value)}(?!\w)", placeholder, text, flags=re.IGNORECASE)
 
 
-def scrub_text(text: str, profile: InsuredProfile) -> str:
-    out = text
-    out = _sub(out, f"{profile.first_name} {profile.last_name}", "[NAME]")
-    out = _sub(out, profile.first_name, "[NAME]")
-    out = _sub(out, profile.last_name, "[NAME]")
-    out = _sub(out, profile.insurance_number, "[VERSICHERTENNUMMER]")
+def _scrub_person(text: str, p: InsuredProfile) -> str:
+    out = _sub(text, f"{p.first_name} {p.last_name}", "[NAME]")
+    out = _sub(out, p.first_name, "[NAME]")
+    out = _sub(out, p.last_name, "[NAME]")
+    out = _sub(out, p.insurance_number, "[VERSICHERTENNUMMER]")
     for fmt in ("%d.%m.%Y", "%Y-%m-%d"):
-        out = _sub(out, profile.birth_date.strftime(fmt), "[GEBURTSDATUM]")
-    out = _sub(out, profile.phone, "[TELEFON]")
+        out = _sub(out, p.birth_date.strftime(fmt), "[GEBURTSDATUM]")
+    if p.home_street:
+        out = _sub(out, p.home_street, "[ADRESSE]")
+    return _sub(out, p.phone, "[TELEFON]")
+
+
+def scrub_text(text: str, profile: InsuredProfile,
+               related: Sequence[InsuredProfile] = ()) -> str:
+    """Removes identifiers of the person and of related persons (family_relation)."""
+    out = text
+    for p in (profile, *related):
+        out = _scrub_person(out, p)
     return _INSURANCE_NUMBER.sub("[VERSICHERTENNUMMER]", out)
