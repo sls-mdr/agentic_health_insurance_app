@@ -1,0 +1,271 @@
+# Knowledge sources (design 6.3). Laws/BMG pages are fetched once by
+# scripts/fetch_knowledge.py; leaflets are hand-written and fictional.
+# title_hint: unofficial short title for laws without an official heading (SGG).
+- collection: legal_knowledge
+  source: sgb10_37
+  url: https://www.gesetze-im-internet.de/sgb_10/__37.html
+  title: § 37 SGB X
+  doc_type: law
+  law: SGB X
+  as_of: '2026-10-30'
+- collection: legal_knowledge
+  source: sgg_62
+  url: https://www.gesetze-im-internet.de/sgg/__62.html
+  title: § 62 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Rechtliches Gehör
+- collection: legal_knowledge
+  source: sgg_63
+  url: https://www.gesetze-im-internet.de/sgg/__63.html
+  title: § 63 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Zustellung
+- collection: legal_knowledge
+  source: sgg_64
+  url: https://www.gesetze-im-internet.de/sgg/__64.html
+  title: § 64 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Fristberechnung
+- collection: legal_knowledge
+  source: sgg_65
+  url: https://www.gesetze-im-internet.de/sgg/__65.html
+  title: § 65 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Abkürzung und Verlängerung richterlicher Fristen
+- collection: legal_knowledge
+  source: sgg_66
+  url: https://www.gesetze-im-internet.de/sgg/__66.html
+  title: § 66 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Rechtsbehelfsbelehrung
+- collection: legal_knowledge
+  source: sgg_77
+  url: https://www.gesetze-im-internet.de/sgg/__77.html
+  title: § 77 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Bindungswirkung des Verwaltungsakts
+- collection: legal_knowledge
+  source: sgg_78
+  url: https://www.gesetze-im-internet.de/sgg/__78.html
+  title: § 78 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Vorverfahren
+- collection: legal_knowledge
+  source: sgg_83
+  url: https://www.gesetze-im-internet.de/sgg/__83.html
+  title: § 83 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Beginn des Vorverfahrens
+- collection: legal_knowledge
+  source: sgg_84
+  url: https://www.gesetze-im-internet.de/sgg/__84.html
+  title: § 84 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Frist und Form des Widerspruchs
+- collection: legal_knowledge
+  source: sgg_85
+  url: https://www.gesetze-im-internet.de/sgg/__85.html
+  title: § 85 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Abhilfe und Widerspruchsbescheid
+- collection: legal_knowledge
+  source: sgg_86
+  url: https://www.gesetze-im-internet.de/sgg/__86.html
+  title: § 86 SGG
+  doc_type: law
+  law: SGG
+  as_of: '2026-10-30'
+  title_hint: Änderung während des Vorverfahrens
+- collection: legal_knowledge
+  source: sgb5_13
+  url: https://www.gesetze-im-internet.de/sgb_5/__13.html
+  title: § 13 SGB V
+  doc_type: law
+  law: SGB V
+  as_of: '2026-10-30'
+- collection: legal_knowledge
+  source: bmg_beschwerden
+  url: https://www.bundesgesundheitsministerium.de/service/buergertelefon/beschwerden-ueber-die-kranken-oder-pflegeversicherung
+  title: 'BMG: Beschwerden über die Kranken- oder Pflegeversicherung'
+  doc_type: info
+  as_of: '2026-10-30'
+- collection: legal_knowledge
+  source: merkblatt_widerspruch_einlegen
+  url: https://example.org/merkblatt/merkblatt_widerspruch_einlegen
+  title: 'Merkblatt: Widerspruch einlegen'
+  doc_type: leaflet
+  as_of: '2026-10-30'
+- collection: legal_knowledge
+  source: merkblatt_bescheid_verstehen
+  url: https://example.org/merkblatt/merkblatt_bescheid_verstehen
+  title: 'Merkblatt: Einen Bescheid verstehen'
+  doc_type: leaflet
+  as_of: '2026-10-30'
+- collection: legal_knowledge
+  source: merkblatt_fristen
+  url: https://example.org/merkblatt/merkblatt_fristen
+  title: 'Merkblatt: Fristen im Widerspruchsverfahren'
+  doc_type: leaflet
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_7a
+  url: https://www.gesetze-im-internet.de/sgb_11/__7a.html
+  title: § 7a SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_14
+  url: https://www.gesetze-im-internet.de/sgb_11/__14.html
+  title: § 14 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_15
+  url: https://www.gesetze-im-internet.de/sgb_11/__15.html
+  title: § 15 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_18
+  url: https://www.gesetze-im-internet.de/sgb_11/__18.html
+  title: § 18 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_36
+  url: https://www.gesetze-im-internet.de/sgb_11/__36.html
+  title: § 36 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_37
+  url: https://www.gesetze-im-internet.de/sgb_11/__37.html
+  title: § 37 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_38
+  url: https://www.gesetze-im-internet.de/sgb_11/__38.html
+  title: § 38 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_39
+  url: https://www.gesetze-im-internet.de/sgb_11/__39.html
+  title: § 39 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_40
+  url: https://www.gesetze-im-internet.de/sgb_11/__40.html
+  title: § 40 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_41
+  url: https://www.gesetze-im-internet.de/sgb_11/__41.html
+  title: § 41 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_42
+  url: https://www.gesetze-im-internet.de/sgb_11/__42.html
+  title: § 42 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_43
+  url: https://www.gesetze-im-internet.de/sgb_11/__43.html
+  title: § 43 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_44
+  url: https://www.gesetze-im-internet.de/sgb_11/__44.html
+  title: § 44 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_45
+  url: https://www.gesetze-im-internet.de/sgb_11/__45.html
+  title: § 45 SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_45a
+  url: https://www.gesetze-im-internet.de/sgb_11/__45a.html
+  title: § 45a SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: sgb11_45b
+  url: https://www.gesetze-im-internet.de/sgb_11/__45b.html
+  title: § 45b SGB XI
+  doc_type: law
+  law: SGB XI
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: bmg_pflegeberatung
+  url: https://www.bundesgesundheitsministerium.de/themen/pflege/online-ratgeber-pflege/pflegeberatung
+  title: 'BMG: Pflegeberatung'
+  doc_type: info
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: bmg_pflegeleistungen
+  url: https://www.bundesgesundheitsministerium.de/themen/pflege/online-ratgeber-pflege/leistungen-der-pflegeversicherung/leistungen-im-ueberblick
+  title: 'BMG: Leistungen der Pflegeversicherung im Überblick'
+  doc_type: info
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: merkblatt_pflegegrad_beantragen
+  url: https://example.org/merkblatt/merkblatt_pflegegrad_beantragen
+  title: 'Merkblatt: Einen Pflegegrad beantragen'
+  doc_type: leaflet
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: merkblatt_angehoerige_entlasten
+  url: https://example.org/merkblatt/merkblatt_angehoerige_entlasten
+  title: 'Merkblatt: Pflegende Angehörige entlasten'
+  doc_type: leaflet
+  as_of: '2026-10-30'
+- collection: care_knowledge
+  source: merkblatt_pflegeberatung
+  url: https://example.org/merkblatt/merkblatt_pflegeberatung
+  title: 'Merkblatt: Pflegeberatung nutzen'
+  doc_type: leaflet
+  as_of: '2026-10-30'

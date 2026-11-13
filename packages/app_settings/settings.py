@@ -1,0 +1,38 @@
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    openrouter_api_key: SecretStr
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    model_private_data: str
+    model_cloud_standard: str
+    model_cloud_reasoning: str
+    embedding_model: str = "openai/text-embedding-3-small"
+    private_route_mode: Literal["zdr", "no_training_only"] = "zdr"
+    database_url: str
+    checkpoint_db_url: str
+    chroma_host: str = "localhost"
+    chroma_port: int = 8001
+    kafka_bootstrap: str = "localhost:9094"
+    rate_limit_capacity: int = 10
+    rate_limit_refill_per_s: float = 0.2
+    rag_min_score: float = 0.35
+    model_timeout_s: float = 60.0
+    model_max_retries: int = 2
+    locales_dir: Path = Path("locales")
+    app_profile: Literal["local", "demo"] = "local"
+    api_base_url: str = "http://localhost:8000"
+    # test-only; honoured only when app_profile == "local"
+    capture_cloud_prompts: bool = False
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
