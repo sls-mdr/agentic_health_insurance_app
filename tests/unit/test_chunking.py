@@ -140,3 +140,15 @@ def test_long_absatz_without_list_stays_one_chunk():
 def test_indented_parenthesis_is_not_a_new_absatz():
     cs = chunk_document(law(H + "(1) Es gilt:\n  (2) kein Absatz, sondern Listentext"), "m")
     assert [c.metadata.section for c in cs] == ["§ 37 Abs. 1 SGB XI"]
+
+
+def test_two_lists_in_one_absatz_get_own_lead_and_unique_sections():
+    first = "\n".join(f"  {i}. Punktbereich {i}: " + "x" * 300 for i in range(1, 4))
+    second = "\n".join(f"  {i}. Modul {i} mit {i}0 Prozent " + "y" * 300 for i in range(1, 4))
+    cs = chunk_document(law(H + "(2) Es gibt Punktbereiche:\n" + first +
+                            "\nDie Module werden gewichtet:\n" + second), "m")
+    assert [c.metadata.section for c in cs] == (
+        [f"§ 37 Abs. 2 Nr. {i} SGB XI" for i in range(1, 4)] +
+        [f"§ 37 Abs. 2 Liste 2 Nr. {i} SGB XI" for i in range(1, 4)])
+    assert "Die Module werden gewichtet:" not in cs[2].text
+    assert cs[3].text.startswith(H + "Die Module werden gewichtet:\n  1. Modul 1")

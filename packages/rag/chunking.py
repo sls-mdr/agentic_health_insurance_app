@@ -88,20 +88,36 @@ def assert_complete(source: str, body: list[str], chunks: list[Chunk]) -> None:
 
 
 def _split_absatz(lines: list[str]) -> list[tuple[str | None, list[str]]]:
-    """Long Absatz with a list → (number, lead lines + item lines) per top-level item."""
+    """Long Absatz with a list → (label, lead lines + item lines) per top-level item.
+
+    Unindented text between two lists becomes the lead of the next list ("Liste 2 Nr. 1");
+    unindented text after the last list becomes its own part (label None).
+    """
     starts = [i for i, ln in enumerate(lines) if _TOP_ITEM.match(ln)]
     if len("\n".join(lines)) <= LIST_SPLIT_MIN_CHARS or len(starts) < 2:
         return [(None, lines)]
-    lead = lines[:starts[0]]
-    # unindented text after the last item is not part of it and becomes its own part
-    tail = next((i for i in range(starts[-1] + 1, len(lines))
-                 if not lines[i].startswith(" ")), len(lines))
-    ends = starts[1:] + [tail]
-    parts: list[tuple[str | None, list[str]]] = [
-        (_TOP_ITEM.match(lines[a])["nr"], lead + lines[a:b])  # type: ignore[index]
-        for a, b in zip(starts, ends)]
-    if tail < len(lines):
-        parts.append((None, lines[tail:]))
+    parts: list[tuple[str | None, list[str]]] = []
+    lead, list_no, i = lines[:starts[0]], 1, starts[0]
+    while i < len(lines):
+        item = _TOP_ITEM.match(lines[i])
+        if item:
+            j = i + 1
+            while j < len(lines) and lines[j].startswith(" ") and not _TOP_ITEM.match(lines[j]):
+                j += 1
+            prefix = f"Liste {list_no} " if list_no > 1 else ""
+            parts.append((f"{prefix}Nr. {item['nr']}", lead + lines[i:j]))
+        elif lines[i].startswith(" "):  # deeper line after unindented text: keep with it
+            j = i + 1
+            parts[-1][1].append(lines[i])
+        else:
+            j = i
+            while j < len(lines) and not lines[j].startswith(" "):
+                j += 1
+            if j < len(lines) and _TOP_ITEM.match(lines[j]):
+                lead, list_no = lines[i:j], list_no + 1  # a new list follows
+            else:
+                parts.append((None, lines[i:j]))
+        i = j
     return parts
 
 
@@ -118,8 +134,8 @@ def chunk_legal(doc: KnowledgeDoc, model: str) -> list[Chunk]:
         for kind, group in groups:
             if kind == "absatz":
                 absatz = _ABSATZ.match(group[0])["n"]  # type: ignore[index]
-                for nr, part in _split_absatz(group):
-                    section = f"§ {num} Abs. {absatz}" + (f" Nr. {nr}" if nr else "") + f" {law}"
+                for label, part in _split_absatz(group):
+                    section = f"§ {num} Abs. {absatz}" + (f" {label}" if label else "") + f" {law}"
                     chunks.append(_chunk(doc, len(chunks), "\n".join([heading, *part]), section,
                                          model))
                 continue
