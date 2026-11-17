@@ -1,6 +1,6 @@
 COMPOSE = docker compose -f infra/compose/docker-compose.yml --env-file .env
 
-.PHONY: up down logs test test-int e2e lint reset-demo demo-check
+.PHONY: up down logs test test-int e2e lint reset-demo demo-check worker-stop worker-start
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -22,3 +22,7 @@ reset-demo:
 	$(COMPOSE) start service-worker
 demo-check:
 	uv run pytest -m integration -q tests/integration/test_service_cockpit_happy_path.py
+worker-stop:
+	$(COMPOSE) stop service-worker
+worker-start:
+	$(COMPOSE) start service-worker
