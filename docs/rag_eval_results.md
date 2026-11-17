@@ -4,9 +4,9 @@ Metrics: Faithfulness, Answer (Response) Relevancy, LLM Context Precision with r
 
 | Collection | Variant | n | Faithfulness | Answer relevancy | Context precision | Context recall | Cost (USD) | Date |
 |---|---|---|---|---|---|---|---|---|
-| care_knowledge | with_qt | 33 | 0.79 | 0.74 | 0.58 | 0.89 | 1.0067 | 2026-10-31 |
+| care_knowledge | with_qt | 33 | 0.74 | 0.72 | 0.53 | 0.84 | 0.8951 | 2026-11-17 |
 | care_knowledge | without_qt | 33 | 0.63 | 0.65 | 0.56 | 0.82 | 0.7973 | 2026-10-31 |
-| legal_knowledge | with_qt | 33 | 0.88 | 0.78 | 0.59 | 0.93 | 0.3073 | 2026-10-31 |
+| legal_knowledge | with_qt | 33 | 0.90 | 0.79 | 0.60 | 0.98 | 0.3452 | 2026-11-17 |
 | legal_knowledge | without_qt | 33 | 0.87 | 0.77 | 0.64 | 0.83 | 0.2781 | 2026-10-31 |
 
 ## Interpretation (full run, 33 kept questions per collection)
@@ -32,3 +32,21 @@ Metrics: Faithfulness, Answer (Response) Relevancy, LLM Context Precision with r
 - The test sets are model-reviewed; the human review asked for in design 6.14 is pending
   (`tests/rag_evaluation/REVIEW.md`). The M2a run (10 questions) predates the prompt and
   model changes of M4/M7 and is replaced by this run.
+
+## Chunking change (2026-11-17, with_qt only)
+
+The `with_qt` rows above come from a re-run after the legal chunking fix
+(`docs/superpowers/specs/2026-11-17-legal-chunking-fix-design.md`): no lost law lines, hint
+lines as own chunks, list items on their own lines, and Absätze over 1500 characters with a
+list split per number (each chunk repeats the Absatz lead). The bullets above describe the
+2026-10-31 run (care with_qt then: 0.79 / 0.74 / 0.58 / 0.89).
+
+- **Legal knowledge improved:** faithfulness 0.88 → 0.90, context recall 0.93 → 0.98.
+- **Care knowledge got worse:** faithfulness 0.79 → 0.74, context precision 0.58 → 0.53,
+  context recall 0.89 → 0.84; 3 of 33 answers "insufficient" (was 2). This misses the
+  plan's "not worse than before" goal.
+- Likely cause: split chunks repeat a long Absatz lead (§ 7a Abs. 1: 798 characters of lead
+  vs. 70 per item), so sibling chunks embed almost alike and take several of the 6 slots.
+  Part of the drop may be run-to-run noise (query variants are generated per run); RAGAs
+  stores no per-question scores to separate the two.
+- Next step: keep only the last lead sentence in split chunks and re-run care.
