@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from rag.chunking import KnowledgeDoc, chunk_document, load_documents
+from rag.chunking import KnowledgeDoc, assert_complete, chunk_document, load_documents
 from rag.models import ChunkMetadata
 
 pytestmark = pytest.mark.unit
@@ -61,3 +61,51 @@ def test_load_real_documents():
     assert law.doc_type == "law" and law.url.startswith("https://www.gesetze-im-internet.de")
     sections = [c.metadata.section for c in chunk_document(law, "m")]
     assert sections == ["§ 84 Abs. 1 SGG", "§ 84 Abs. 2 SGG"]
+
+
+def law(text: str, source="sgb11_37") -> KnowledgeDoc:
+    return KnowledgeDoc(collection="care_knowledge", source=source, path=Path("x"), url="u",
+                        title="t", as_of="d", doc_type="law", text=text)
+
+
+H = "## § 37 Pflegegeld (SGB XI)\n"
+
+
+def test_continuation_line_stays_with_absatz():
+    cs = chunk_document(law(H + "(1) Das Pflegegeld beträgt\n  1. 347 Euro,\n  2. 599 Euro.\n"
+                                "(2) Zwei."), "m")
+    assert [c.metadata.section for c in cs] == ["§ 37 Abs. 1 SGB XI", "§ 37 Abs. 2 SGB XI"]
+    assert "  1. 347 Euro," in cs[0].text and "  2. 599 Euro." in cs[0].text
+
+
+def test_hint_becomes_own_chunk_at_end_and_between():
+    cs = chunk_document(law(H + "(1) Eins.\n(+++ Hinweis: Beträge ab 2025 +++)\n(2) Zwei.\n"), "m")
+    assert [c.metadata.section for c in cs] == [
+        "§ 37 Abs. 1 SGB XI", "§ 37 Hinweis SGB XI", "§ 37 Abs. 2 SGB XI"]
+    assert cs[1].text == H + "(+++ Hinweis: Beträge ab 2025 +++)"
+
+
+def test_text_before_first_absatz_is_own_chunk():
+    cs = chunk_document(law(H + "Vorbemerkung.\n(1) Eins."), "m")
+    assert [c.metadata.section for c in cs] == ["§ 37 SGB XI", "§ 37 Abs. 1 SGB XI"]
+
+
+def test_unnumbered_law_with_list_is_one_chunk():
+    cs = chunk_document(law(H + "Personen haben Anspruch auf\n  1. Beratung,\n  2. Hilfe."), "m")
+    assert len(cs) == 1 and "  2. Hilfe." in cs[0].text
+
+
+def test_assert_complete_detects_lost_line():
+    cs = chunk_document(law(H + "(1) Eins."), "m")
+    with pytest.raises(ValueError, match="sgb11_37"):
+        assert_complete("sgb11_37", ["(1) Eins.", "verloren"], cs)
+
+
+def test_real_laws_lose_nothing_and_gain_only_hints():
+    for col in ("legal_knowledge", "care_knowledge"):
+        for d in (d for d in load_documents(ROOT / "knowledge" / col) if d.doc_type == "law"):
+            cs = chunk_document(d, "m")  # assert_complete runs inside
+            assert sum("Hinweis" in c.metadata.section for c in cs) <= 1
+    care = [c for d in load_documents(ROOT / "knowledge/care_knowledge") if d.doc_type == "law"
+            for c in chunk_document(d, "m")]
+    assert sum("Hinweis" in c.metadata.section for c in care) == 8
