@@ -84,6 +84,9 @@ flowchart LR
     RAG --> CH[(ChromaDB)]
     API -. Phase 1: publish before commit .-> KAFKA[Kafka]
     KAFKA --> KUI[Kafbat UI]
+    KAFKA -- consumer group service-cockpit --> SW[Service worker]
+    SW --> PG
+    PG --> SC[Service cockpit]
 ```
 
 Request flow: `validate_input → safety → route_intent → use-case subgraph →
@@ -106,9 +109,11 @@ make up                       # builds, migrates, seeds, ingests the knowledge b
 | http://localhost:8000/docs | FastAPI (OpenAPI) |
 | http://localhost:8000/health/ready | Readiness (Postgres, Chroma, Kafka, private route) |
 | http://localhost:8080 | Kafbat UI (cluster `kk`) |
+| http://localhost:8502 | Service cockpit for the insurer's service team (built from Kafka events) |
 
 ```bash
 make reset-demo   # empty the database, reload the seed, recreate the Kafka topics
+make demo-check   # before a demo: an event reaches the service cockpit via Kafka (no model)
 make down         # stop the stack
 ```
 

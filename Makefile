@@ -1,6 +1,6 @@
 COMPOSE = docker compose -f infra/compose/docker-compose.yml --env-file .env
 
-.PHONY: up down logs test test-int e2e lint reset-demo
+.PHONY: up down logs test test-int e2e lint reset-demo demo-check
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -17,4 +17,8 @@ e2e:
 lint:
 	uv run ruff check .
 reset-demo:
+	$(COMPOSE) stop service-worker
 	$(COMPOSE) run --rm --build -e APP_PROFILE=demo migration python infra/seed/reset_demo.py
+	$(COMPOSE) start service-worker
+demo-check:
+	uv run pytest -m integration -q tests/integration/test_service_cockpit_happy_path.py

@@ -33,6 +33,9 @@ flowchart LR
     LG -- checkpoints --> PG
     API -- events, publish before commit --> K[Kafka]
     K --> KUI[Kafbat UI :8080]
+    K -- consumer group service-cockpit --> SW[service-worker]
+    SW -- service_inbox, service_event_log --> PG
+    SC[service-cockpit :8502] --> PG
     MIG[migration job] --> PG
     MIG --> K
     MIG --> CH
@@ -47,6 +50,8 @@ flowchart LR
 | `migration` | app image | Alembic migration, seed, topics, checkpoint tables, knowledge ingest (idempotent) |
 | `orchestrator-api` | app image | FastAPI + LangGraph |
 | `streamlit-ui` | app image | Chat UI |
+| `service-worker` | app image | Kafka consumer group `service-cockpit`: writes the service team's work list and event log to Postgres (ignores `demo-check` test traffic) |
+| `service-cockpit` | app image | Streamlit on :8502 for the service team: callbacks, security hints, saved objection drafts, live event feed |
 
 ## One message
 

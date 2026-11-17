@@ -115,6 +115,32 @@ services:
       timeout: 3s
       retries: 20
 
+  # Reads every Kafka topic as consumer group "service-cockpit" and keeps the service
+  # cockpit's read model in Postgres. The chat app does not depend on it.
+  service-worker:
+    image: kk-app:local
+    command: ["python", "-m", "service_worker"]
+    environment: *app-env
+    restart: unless-stopped
+    depends_on:
+      kafka: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      migration: {condition: service_completed_successfully}
+
+  service-cockpit:
+    image: kk-app:local
+    command: ["streamlit", "run", "apps/service_cockpit/app.py", "--server.port=8502", "--server.address=0.0.0.0", "--server.headless=true", "--browser.gatherUsageStats=false"]
+    environment: *app-env
+    ports: ["8502:8502"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      migration: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8502/_stcore/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   pgdata:
   chromadata:
