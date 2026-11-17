@@ -27,12 +27,14 @@ def parse(raw: bytes) -> EventEnvelope | None:
 
 
 async def process_batch(records: list[tuple[str, bytes]], session_factory,
-                        repo_cls=ServiceRepository) -> int:
-    """Store each (topic, value) record; returns how many events were new."""
+                        repo_cls=ServiceRepository,
+                        ignored_sources: frozenset[str] = frozenset()) -> int:
+    """Store each (topic, value) record; returns how many events were new.
+    Events whose source_service is in ignored_sources (test traffic) are skipped."""
     new = 0
     for topic, raw in records:
         event = parse(raw)
-        if event is None:
+        if event is None or event.source_service in ignored_sources:
             continue
         async with session_factory() as session:
             if await repo_cls(session).record(event, topic):
@@ -56,7 +58,8 @@ async def run(settings: ServiceSettings, stop: asyncio.Event | None = None) -> N
             batch = await consumer.getmany(timeout_ms=500)
             records = [(tp.topic, r.value) for tp, rs in batch.items() for r in rs]
             if records:
-                await process_batch(records, factory)
+                await process_batch(records, factory,
+                                    ignored_sources=settings.ignored_sources)
                 await consumer.commit()
     finally:
         await consumer.stop()

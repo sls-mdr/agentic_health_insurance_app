@@ -1,7 +1,8 @@
 """Demo happy path without a model: an event reaches the cockpit via Kafka (`make demo-check`).
 
-Uses its own consumer group, so the running service-worker is not disturbed, and removes
-every row it created.
+Uses its own consumer group and marks its events with source_service="demo-check", which the
+running service-worker ignores (events stay in Kafka, so any later reader would see them).
+Removes every row it created.
 """
 
 import asyncio
@@ -21,7 +22,7 @@ pytestmark = pytest.mark.integration
 
 def _worker_settings(settings, group: str) -> ServiceSettings:
     return ServiceSettings(database_url=_db_url(), kafka_bootstrap=settings.kafka_bootstrap,
-                           service_group_id=group)
+                           service_group_id=group, ignored_sources=frozenset())
 
 
 def _db_url() -> str:
@@ -56,16 +57,27 @@ async def _run_until(settings, group: str, done, timeout_s: float = 20) -> bool:
         await task
 
 
+class _TestContext(EventContext):
+    def new_event(self, *args, **kwargs):
+        return super().new_event(*args, source_service=SOURCE, **kwargs)
+
+
+SOURCE = "demo-check"
+
+
 def _ctx() -> EventContext:
-    return EventContext(correlation_id=f"TEST-{uuid4().hex[:8]}",
+    return _TestContext(correlation_id=f"TEST-{uuid4().hex[:8]}",
                         conversation_id=f"TEST-{uuid4().hex[:8]}", insured_person_id="P005",
                         use_case="care_guidance")
 
 
 async def _cleanup(session, event_ids, callback_ids=()) -> None:
-    await session.execute(delete(m.ServiceInbox).where(m.ServiceInbox.event_id.in_(event_ids)))
-    await session.execute(delete(m.ServiceEventLog)
-                          .where(m.ServiceEventLog.event_id.in_(event_ids)))
+    # test workers replay earlier test events from Kafka too, so remove all test conversations
+    await session.execute(delete(m.ServiceInbox).where(
+        m.ServiceInbox.event_id.in_(event_ids) | m.ServiceInbox.conversation_id.like("TEST-%")))
+    await session.execute(delete(m.ServiceEventLog).where(
+        m.ServiceEventLog.event_id.in_(event_ids)
+        | m.ServiceEventLog.conversation_id.like("TEST-%")))
     await session.execute(delete(m.CallbackRequest)
                           .where(m.CallbackRequest.id.in_(list(callback_ids))))
     await session.commit()

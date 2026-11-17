@@ -57,3 +57,19 @@ async def test_garbage_is_skipped_and_rest_processed(fake_factory):
     good = valid_event_bytes("assistant.response.sent", {})
     batch = [("customer-interactions", b"{"), ("customer-interactions", good)]
     assert await process_batch(batch, fake_factory, FakeRepo) == 1
+
+
+async def test_events_from_ignored_sources_are_skipped(fake_factory):
+    ctx = EventContext(correlation_id="c", conversation_id="k", insured_person_id="P005")
+    test_event = ctx.new_event("callback.requested", {"callback_id": "CB-T"}, actor_type="tool",
+                               data_classification="internal", source_service="demo-check")
+    raw = test_event.model_dump_json().encode()
+    assert await process_batch([("domain-events", raw)], fake_factory, FakeRepo,
+                               ignored_sources=frozenset({"demo-check"})) == 0
+    assert await process_batch([("domain-events", raw)], fake_factory, FakeRepo) == 1
+
+
+def test_default_settings_ignore_demo_check():
+    from service_worker.settings import ServiceSettings
+
+    assert "demo-check" in ServiceSettings(database_url="x").ignored_sources
