@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RAGAs-Messverfahren</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column; the pipeline is a vertical chain of stations, metrics a 2x2 grid */
+:root {
+  --bg: #f6f7f5;
+  --surface: #ffffff;
+  --fg: #1d2421;
+  --muted: #5b6662;
+  --line: #d7ddd9;
+  --accent: #1f6f63;
+  --accent-soft: #e2f0ed;
+  --q: #2f5d9e;      /* question / reference input */
+  --q-soft: #e5edf8;
+  --ctx: #8a5a12;    /* retrieved contexts */
+  --ctx-soft: #f6ecda;
+  --ans: #6b3f8f;    /* generated answer */
+  --ans-soft: #efe6f6;
+  --good: #1f7a3d;
+  --bad: #b03a2e;
+  --display: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --body: "Public Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121715; --surface: #1a211e; --fg: #e4ebe7; --muted: #9aa8a2; --line: #2e3a35;
+  --accent: #5fbfae; --accent-soft: #1d332e;
+  --q: #8db3ec; --q-soft: #1c2a3d; --ctx: #e2b366; --ctx-soft: #33291a;
+  --ans: #c6a0e6; --ans-soft: #2c2236; --good: #6fcf8f; --bad: #f08a7e;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #121715; --surface: #1a211e; --fg: #e4ebe7; --muted: #9aa8a2; --line: #2e3a35;
+  --accent: #5fbfae; --accent-soft: #1d332e;
+  --q: #8db3ec; --q-soft: #1c2a3d; --ctx: #e2b366; --ctx-soft: #33291a;
+  --ans: #c6a0e6; --ans-soft: #2c2236; --good: #6fcf8f; --bad: #f08a7e;
+  color-scheme: dark; }
+
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); }
+.wrap { max-width: 980px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 64px; display: grid; gap: 56px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 44px); }
+h2 { font-size: clamp(22px, 3.4vw, 28px); }
+h3 { font-size: 19px; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lead { color: var(--muted); font-size: 18px; }
+section { display: grid; gap: 20px; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+
+/* legend chips for the three kinds of data */
+.legend { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  font: 500 13px/1.4 var(--body); white-space: nowrap; }
+.chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.c-q { color: var(--q); background: var(--q-soft); }
+.c-ctx { color: var(--ctx); background: var(--ctx-soft); }
+.c-ans { color: var(--ans); background: var(--ans-soft); }
+.c-acc { color: var(--accent); background: var(--accent-soft); }
+
+/* pipeline */
+.flow { display: grid; gap: 0; }
+.station { display: grid; grid-template-columns: 44px 1fr; gap: 16px; }
+.rail { display: flex; flex-direction: column; align-items: center; }
+.dot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--accent);
+  display: grid; place-items: center; font: 600 14px/1 var(--mono); color: var(--accent); background: var(--surface); }
+.rail::after { content: ""; flex: 1; width: 2px; background: var(--line); margin-top: 4px; }
+.station:last-child .rail::after { display: none; }
+.body { padding-bottom: 28px; display: grid; gap: 8px; min-width: 0; }
+.body .where { font: 13px/1.4 var(--mono); color: var(--muted); }
+.loop { border: 1.5px dashed var(--accent); border-radius: 10px; padding: 18px 16px 0; margin: 0 0 28px 0; display: grid; gap: 0; }
+.loop-label { font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: 16px; }
+.substeps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 14px; }
+.substeps span.s { padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.substeps span.arr { color: var(--muted); }
+
+/* sample record */
+.record { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.record .row { display: grid; grid-template-columns: 170px 1fr; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.record .row:first-child { border-top: 0; }
+.record .k { font: 500 13px/1.5 var(--mono); }
+.record .v { min-width: 0; }
+.slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.slot { border-radius: 6px; padding: 6px; font-size: 12px; line-height: 1.3; background: var(--ctx-soft); color: var(--fg); border: 1px solid transparent; }
+.slot b { display: block; font: 500 11px/1.2 var(--mono); color: var(--ctx); margin-bottom: 2px; }
+.slot.dup { border-color: var(--bad); }
+
+/* metrics */
+.metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.metric { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.compare { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.compare .vs { color: var(--muted); font: 13px var(--mono); }
+.metric .q { font-size: 15px; }
+.example { font-size: 14px; border-left: 3px solid var(--line); padding-left: 12px; color: var(--muted); display: grid; gap: 4px; }
+.example .ok { color: var(--good); }
+.example .no { color: var(--bad); }
+.formula { font: 14px/1.5 var(--mono); background: var(--accent-soft); color: var(--fg); padding: 8px 10px; border-radius: 6px; }
+.chunkhint { font-size: 13px; color: var(--muted); }
+
+/* results table */
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 560px; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 10px 14px; text-align: left; border-top: 1px solid var(--line); }
+thead th { border-top: 0; font: 500 12px/1.3 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+td.n { text-align: right; white-space: nowrap; }
+.d { font: 500 12px var(--mono); padding: 1px 6px; border-radius: 4px; margin-left: 6px; }
+.d.up { color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+.d.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+
+/* caveats */
+.caveats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0; padding: 0; list-style: none; }
+.caveats li { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 15px; }
+.caveats li strong { font-weight: 600; }
+
+@media (max-width: 680px) {
+  .metrics, .caveats { grid-template-columns: 1fr; }
+  .record .row { grid-template-columns: 1fr; gap: 2px; }
+  .slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .station { grid-template-columns: 34px 1fr; gap: 12px; }
+  .dot { width: 28px; height: 28px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: no-preference) { .metric { transition: border-color .2s; } .metric:hover { border-color: var(--accent); } }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+<header style="display:grid;gap:14px">
+  <span class="eyebrow">scripts/eval_rag.py · Lauf vom 17.11.2026</span>
+  <h1>Wie die RAGAs-Zahlen entstehen</h1>
+  <p class="lead">Jede Zahl in <code>docs/rag_eval_results.md</code> ist ein Mittelwert über 33 Testfragen. Für jede Frage läuft die echte RAG-Pipeline, danach bewertet ein zweites Modell, der Judge, das Ergebnis. Hier siehst du den Weg einer Frage bis in die Tabelle.</p>
+  <div class="legend" aria-label="Legende">
+    <span class="chip c-q">Frage und Referenzantwort (fest im Testset)</span>
+    <span class="chip c-ctx">gefundene Textstellen (Chunks)</span>
+    <span class="chip c-ans">erzeugte Antwort</span>
+  </div>
+</header>
+
+<section aria-labelledby="h-flow">
+  <h2 id="h-flow">Der Ablauf</h2>
+  <div class="flow">
+
+    <div class="station">
+      <div class="rail"><div class="dot">1</div></div>
+      <div class="body">
+        <h3>Testset laden</h3>
+        <p>33 Fragen pro Sammlung, jeweils mit einer <span class="chip c-q">Referenzantwort</span>. Ein Modell hat sie einmalig aus den Chunks erzeugt (<code>generate_testset.py</code>). Nur Zeilen mit <code>keep: true</code> zählen. Das Testset bleibt bei jedem Lauf gleich, sonst wären Läufe nicht vergleichbar.</p>
+        <span class="where">tests/rag_evaluation/testset_care_knowledge.jsonl</span>
+      </div>
+    </div>
+
+    <div class="loop">
+      <div class="loop-label">Für jede der 33 Fragen</div>
+
+      <div class="station">
+        <div class="rail"><div class="dot">2</div></div>
+        <div class="body">
+          <h3>Echte RAG-Pipeline ausführen</h3>
+          <p>Dieselbe Funktion <code>run_rag</code> wie in der App, ohne Gesprächsverlauf:</p>
+          <div class="substeps">
+            <span class="s">Frage umformulieren</span><span class="arr">→</span>
+            <span class="s">3 Suchvarianten (+ Step-back bei Recht)</span><span class="arr">→</span>
+            <span class="s">je 5 Treffer aus Chroma</span><span class="arr">→</span>
+            <span class="s">RRF: beste 6</span><span class="arr">→</span>
+            <span class="s">Grader: reicht das?</span><span class="arr">→</span>
+            <span class="s">Antwort mit [n]</span>
+          </div>
+          <p>Hier wirkt das Chunking: Es bestimmt, welche 6 Textstellen ankommen.</p>
+          <span class="where">with_qt = mit Suchvarianten · without_qt = nur die Frage selbst</span>
+        </div>
+      </div>
+
+      <div class="station">
+        <div class="rail"><div class="dot">3</div></div>
+        <div class="body">
+          <h3>Probe speichern</h3>
+          <p>Pro Frage entsteht ein Datensatz mit vier Feldern. Das Beispiel ist eine echte Probe aus dem Pflege-Lauf vom 17.11.:</p>
+          <div class="record">
+            <div class="row"><span class="k" style="color:var(--q)">user_input</span><span class="v">Was macht der Spitzenverband Bund der Pflegekassen für die Pflegeberater …?</span></div>
+            <div class="row"><span class="k" style="color:var(--ctx)">retrieved_contexts</span><span class="v">
+              <div class="slots">
+                <div class="slot"><b>§ 7a Abs. 3</b>Anzahl der Pflegeberater</div>
+                <div class="slot"><b>§ 7a Abs. 4</b>Pflegekassen im Land</div>
+                <div class="slot"><b>§ 7a Abs. 9</b>Spitzenverband legt fest</div>
+                <div class="slot"><b>Merkblatt</b>Pflegeberater­innen …</div>
+                <div class="slot dup"><b>§ 7a Abs. 1</b>Einleitung + Nr. x</div>
+                <div class="slot dup"><b>§ 7a Abs. 1</b>Einleitung + Nr. y</div>
+              </div>
+              <span class="chunkhint">Rot umrandet: zwei Chunks mit demselben langen Einleitungstext belegen zwei der sechs Plätze.</span>
+            </span></div>
+            <div class="row"><span class="k" style="color:var(--ans)">response</span><span class="v">Fester Text „insufficient“: Der Grader hielt die Quellen für nicht ausreichend.</span></div>
+            <div class="row"><span class="k" style="color:var(--q)">reference</span><span class="v">Referenzantwort aus dem Testset</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="station">
+      <div class="rail"><div class="dot">4</div></div>
+      <div class="body">
+        <h3>Judge bewertet alle Proben</h3>
+        <p>RAGAs schickt jede Probe an ein Bewertungsmodell (Rolle <code>CLOUD_STANDARD</code>), bei Answer Relevancy zusätzlich an das Embedding-Modell. Bis zu 4 Proben laufen parallel, Zeitlimit 180 s. Daraus entstehen vier Werte zwischen 0 und 1 pro Frage, erklärt im nächsten Abschnitt.</p>
+      </div>
+    </div>
+
+    <div class="station">
+      <div class="rail"><div class="dot">5</div></div>
+      <div class="body">
+        <h3>Mittelwert bilden und ablegen</h3>
+        <p>Pro Metrik der Durchschnitt über alle Fragen. Proben, die der Judge nicht bewerten konnte (leerer Wert), fallen dabei still heraus. Ergebnis und alle Proben landen in <code>results/rag_eval_&lt;sammlung&gt;_&lt;variante&gt;_&lt;datum&gt;.json</code>, die Kosten stammen aus dem OpenRouter-Guthaben vorher und nachher.</p>
+      </div>
+    </div>
+
+    <div class="station">
+      <div class="rail"><div class="dot">6</div></div>
+      <div class="body">
+        <h3>Bericht schreiben</h3>
+        <p>Die Tabelle nimmt automatisch das jeweils neueste Ergebnis pro Sammlung und Variante. Der Text darunter ist handgeschrieben (<code>tests/rag_evaluation/interpretation.md</code>) und wird nur angehängt. Deshalb passte er nach dem neuen Lauf nicht mehr zur Tabelle.</p>
+        <span class="where">docs/rag_eval_results.md</span>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section aria-labelledby="h-metrics">
+  <h2 id="h-metrics">Was die vier Werte vergleichen</h2>
+  <p>Jede Metrik legt zwei Teile der Probe nebeneinander. Die Beispiele sind vereinfacht, zur Frage „Wie hoch ist das Pflegegeld bei Pflegegrad 3?“.</p>
+  <div class="metrics">
+
+    <article class="metric">
+      <h3>Faithfulness</h3>
+      <div class="compare"><span class="chip c-ans">Antwort</span><span class="vs">gegen</span><span class="chip c-ctx">Kontexte</span></div>
+      <p class="q">Steht alles, was die Antwort behauptet, auch in den gefundenen Texten?</p>
+      <div class="example">
+        <span>Der Judge zerlegt die Antwort in Einzelaussagen:</span>
+        <span class="ok">✓ 599 Euro im Monat (steht in § 37 Abs. 1)</span>
+        <span class="ok">✓ Antrag bei der Pflegekasse (steht im Merkblatt)</span>
+        <span class="no">✗ wird meist in 2 Wochen ausgezahlt (steht nirgends)</span>
+      </div>
+      <div class="formula">2 belegt / 3 Aussagen = 0,67</div>
+      <p class="chunkhint">Misst, ob das Modell eigenes Wissen dazudichtet. Sinkt, wenn die richtigen Chunks fehlen und das Modell die Lücke füllt.</p>
+    </article>
+
+    <article class="metric">
+      <h3>Answer Relevancy</h3>
+      <div class="compare"><span class="chip c-ans">Antwort</span><span class="vs">gegen</span><span class="chip c-q">Frage</span></div>
+      <p class="q">Beantwortet die Antwort die gestellte Frage?</p>
+      <div class="example">
+        <span>Der Judge rät aus der Antwort zurück, welche Frage gestellt wurde, z. B. „Wie viel Pflegegeld gibt es bei Grad 3?“.</span>
+        <span>Das Embedding-Modell vergleicht diese Fragen mit der echten.</span>
+      </div>
+      <div class="formula">mittlere Ähnlichkeit ≈ 0,9</div>
+      <p class="chunkhint">Ausweichende oder unvollständige Antworten, auch der feste „insufficient“-Text, senken den Wert.</p>
+    </article>
+
+    <article class="metric">
+      <h3>Context Precision</h3>
+      <div class="compare"><span class="chip c-ctx">Kontexte</span><span class="vs">gegen</span><span class="chip c-q">Referenz</span></div>
+      <p class="q">Sind die gefundenen Texte nützlich, und stehen die nützlichen oben?</p>
+      <div class="example">
+        <span>Für jeden der 6 Plätze: hilft er für die Referenzantwort?</span>
+        <span><span class="ok">✓</span> <span class="ok">✓</span> <span class="no">✗</span> <span class="ok">✓</span> <span class="no">✗</span> <span class="no">✗</span></span>
+        <span>Treffer auf Platz 1 und 2 zählen mehr als auf Platz 6.</span>
+      </div>
+      <div class="formula">Ø Precision an jedem Treffer: (1/1 + 2/2 + 3/4) / 3 = 0,92</div>
+      <p class="chunkhint">Fast gleiche Chunks auf mehreren Plätzen drücken diesen Wert direkt.</p>
+    </article>
+
+    <article class="metric">
+      <h3>Context Recall</h3>
+      <div class="compare"><span class="chip c-q">Referenz</span><span class="vs">gegen</span><span class="chip c-ctx">Kontexte</span></div>
+      <p class="q">Haben die gefundenen Texte alles geliefert, was die Referenzantwort braucht?</p>
+      <div class="example">
+        <span>Der Judge zerlegt die Referenzantwort in Aussagen:</span>
+        <span class="ok">✓ 599 Euro bei Pflegegrad 3</span>
+        <span class="ok">✓ nur bei selbst organisierter Pflege</span>
+        <span class="no">✗ Pflicht-Beratungsbesuch halbjährlich</span>
+      </div>
+      <div class="formula">2 gefunden / 3 nötig = 0,67</div>
+      <p class="chunkhint">Der direkteste Wert für die Suche: Fehlt eine Stelle in den Top 6, fehlt sie hier.</p>
+    </article>
+
+  </div>
+</section>
+
+<section aria-labelledby="h-result">
+  <h2 id="h-result">Was der Chunking-Lauf ergeben hat</h2>
+  <p>Variante <code>with_qt</code>, je 33 Fragen. Vorher: Lauf vom 31.10.2026 mit dem alten Chunking. Nachher: 17.11.2026.</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Sammlung</th><th>Faithfulness</th><th>Answer Relevancy</th><th>Context Precision</th><th>Context Recall</th></tr></thead>
+      <tbody>
+        <tr><td>Rechtstexte</td>
+          <td class="n">0,88 → 0,90<span class="d up">+0,02</span></td>
+          <td class="n">0,78 → 0,79<span class="d up">+0,01</span></td>
+          <td class="n">0,59 → 0,60<span class="d up">+0,01</span></td>
+          <td class="n">0,93 → 0,98<span class="d up">+0,05</span></td></tr>
+        <tr><td>Pflege</td>
+          <td class="n">0,79 → 0,74<span class="d down">−0,05</span></td>
+          <td class="n">0,74 → 0,72<span class="d down">−0,02</span></td>
+          <td class="n">0,58 → 0,53<span class="d down">−0,05</span></td>
+          <td class="n">0,89 → 0,84<span class="d down">−0,05</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Bei der Pflege fallen alle drei suchnahen Werte (Precision, Recall und in Folge Faithfulness) um etwa 0,05. Das passt zur Vermutung aus Schritt 3: Geteilte Absätze wie § 7a Abs. 1 wiederholen einen langen Einleitungstext, die Teile sehen für die Suche fast gleich aus und verdrängen andere Quellen aus den 6 Plätzen.</p>
+</section>
+
+<section aria-labelledby="h-limits">
+  <h2 id="h-limits">Wie belastbar die Zahlen sind</h2>
+  <ul class="caveats">
+    <li><strong>Ein Lauf, kein Mittel über mehrere</strong>Die Suchvarianten erzeugt ein Modell bei jedem Lauf neu, und auch der Judge streut. Schwankungen um 0,02 gelten als Rauschen.</li>
+    <li><strong>Keine Einzelwerte pro Frage</strong>Gespeichert werden nur die Mittelwerte. Welche Frage wie viel verloren hat, lässt sich nicht direkt ablesen.</li>
+    <li><strong>Der Judge ist selbst ein Modell</strong>Er zerlegt Aussagen und entscheidet „belegt“ oder „nicht belegt“. Das ist gut für Vergleiche, aber kein exaktes Messinstrument.</li>
+    <li><strong>Testset aus dem alten Chunking</strong>Fragen und Referenzen wurden aus den alten Chunks erzeugt. Für den Vergleich ist das fair, weil sie gleich bleiben.</li>
+    <li><strong>„insufficient“ zählt mit</strong>Eine verweigerte Antwort geht mit in alle Mittelwerte ein. 3 statt 2 solcher Fälle bewegen den Schnitt spürbar.</li>
+    <li><strong>without_qt ist noch alt</strong>Die Zeilen ohne Suchvarianten stammen vom 31.10. und nutzen noch das alte Chunking.</li>
+  </ul>
+</section>
+
+</div>
+</body>
+</html>

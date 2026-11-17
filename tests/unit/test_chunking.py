@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from rag.chunking import KnowledgeDoc, chunk_document, load_documents
+from rag.chunking import KnowledgeDoc, assert_complete, chunk_document, load_documents
 from rag.models import ChunkMetadata
 
 pytestmark = pytest.mark.unit
@@ -61,3 +61,94 @@ def test_load_real_documents():
     assert law.doc_type == "law" and law.url.startswith("https://www.gesetze-im-internet.de")
     sections = [c.metadata.section for c in chunk_document(law, "m")]
     assert sections == ["§ 84 Abs. 1 SGG", "§ 84 Abs. 2 SGG"]
+
+
+def law(text: str, source="sgb11_37") -> KnowledgeDoc:
+    return KnowledgeDoc(collection="care_knowledge", source=source, path=Path("x"), url="u",
+                        title="t", as_of="d", doc_type="law", text=text)
+
+
+H = "## § 37 Pflegegeld (SGB XI)\n"
+
+
+def test_continuation_line_stays_with_absatz():
+    cs = chunk_document(law(H + "(1) Das Pflegegeld beträgt\n  1. 347 Euro,\n  2. 599 Euro.\n"
+                                "(2) Zwei."), "m")
+    assert [c.metadata.section for c in cs] == ["§ 37 Abs. 1 SGB XI", "§ 37 Abs. 2 SGB XI"]
+    assert "  1. 347 Euro," in cs[0].text and "  2. 599 Euro." in cs[0].text
+
+
+def test_hint_becomes_own_chunk_at_end_and_between():
+    cs = chunk_document(law(H + "(1) Eins.\n(+++ Hinweis: Beträge ab 2025 +++)\n(2) Zwei.\n"), "m")
+    assert [c.metadata.section for c in cs] == [
+        "§ 37 Abs. 1 SGB XI", "§ 37 Hinweis SGB XI", "§ 37 Abs. 2 SGB XI"]
+    assert cs[1].text == H + "(+++ Hinweis: Beträge ab 2025 +++)"
+
+
+def test_text_before_first_absatz_is_own_chunk():
+    cs = chunk_document(law(H + "Vorbemerkung.\n(1) Eins."), "m")
+    assert [c.metadata.section for c in cs] == ["§ 37 SGB XI", "§ 37 Abs. 1 SGB XI"]
+
+
+def test_unnumbered_law_with_list_is_one_chunk():
+    cs = chunk_document(law(H + "Personen haben Anspruch auf\n  1. Beratung,\n  2. Hilfe."), "m")
+    assert len(cs) == 1 and "  2. Hilfe." in cs[0].text
+
+
+def test_assert_complete_detects_lost_line():
+    cs = chunk_document(law(H + "(1) Eins."), "m")
+    with pytest.raises(ValueError, match="sgb11_37"):
+        assert_complete("sgb11_37", ["(1) Eins.", "verloren"], cs)
+
+
+def test_real_laws_lose_nothing_and_gain_only_hints():
+    for col in ("legal_knowledge", "care_knowledge"):
+        for d in (d for d in load_documents(ROOT / "knowledge" / col) if d.doc_type == "law"):
+            cs = chunk_document(d, "m")  # assert_complete runs inside
+            assert sum("Hinweis" in c.metadata.section for c in cs) <= 1
+    care = [c for d in load_documents(ROOT / "knowledge/care_knowledge") if d.doc_type == "law"
+            for c in chunk_document(d, "m")]
+    assert sum("Hinweis" in c.metadata.section for c in care) == 8
+
+
+def long_list_absatz(n_items=4, item_len=500) -> str:
+    items = "\n".join(f"  {i}. " + "x" * item_len + f" Punkt{i}" for i in range(1, n_items + 1))
+    return (H + "(2) Maßgeblich sind folgende Bereiche:\n" + items + "\n    a) Unterpunkt\n"
+            "Schlusssatz.")
+
+
+def test_long_list_absatz_split_per_number():
+    cs = chunk_document(law(long_list_absatz()), "m")
+    assert [c.metadata.section for c in cs] == (
+        [f"§ 37 Abs. 2 Nr. {i} SGB XI" for i in range(1, 5)] + ["§ 37 Abs. 2 SGB XI"])
+    assert all(c.text.startswith(H + "(2) Maßgeblich sind folgende Bereiche:\n  ")
+               for c in cs[:4])
+    assert cs[3].text.endswith("    a) Unterpunkt")
+    assert cs[4].text == H + "Schlusssatz."  # text after the list is its own chunk
+
+
+def test_short_list_absatz_stays_one_chunk():
+    cs = chunk_document(law(H + "(1) Das Pflegegeld beträgt\n  1. 347 Euro,\n  2. 599 Euro."), "m")
+    assert len(cs) == 1
+
+
+def test_long_absatz_without_list_stays_one_chunk():
+    cs = chunk_document(law(H + "(1) " + "Wort " * 400), "m")
+    assert [c.metadata.section for c in cs] == ["§ 37 Abs. 1 SGB XI"]
+
+
+def test_indented_parenthesis_is_not_a_new_absatz():
+    cs = chunk_document(law(H + "(1) Es gilt:\n  (2) kein Absatz, sondern Listentext"), "m")
+    assert [c.metadata.section for c in cs] == ["§ 37 Abs. 1 SGB XI"]
+
+
+def test_two_lists_in_one_absatz_get_own_lead_and_unique_sections():
+    first = "\n".join(f"  {i}. Punktbereich {i}: " + "x" * 300 for i in range(1, 4))
+    second = "\n".join(f"  {i}. Modul {i} mit {i}0 Prozent " + "y" * 300 for i in range(1, 4))
+    cs = chunk_document(law(H + "(2) Es gibt Punktbereiche:\n" + first +
+                            "\nDie Module werden gewichtet:\n" + second), "m")
+    assert [c.metadata.section for c in cs] == (
+        [f"§ 37 Abs. 2 Nr. {i} SGB XI" for i in range(1, 4)] +
+        [f"§ 37 Abs. 2 Liste 2 Nr. {i} SGB XI" for i in range(1, 4)])
+    assert "Die Module werden gewichtet:" not in cs[2].text
+    assert cs[3].text.startswith(H + "Die Module werden gewichtet:\n  1. Modul 1")
