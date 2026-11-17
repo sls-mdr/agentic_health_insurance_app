@@ -1,7 +1,10 @@
 """Download the public law and BMG pages once and store them as Markdown + meta.yaml.
 
 Leaflets (doc_type "leaflet") are hand-written and never fetched.
-Usage: uv run python scripts/fetch_knowledge.py [--force]
+Usage: uv run python scripts/fetch_knowledge.py [--force] [--only-laws]
+
+Law list items become their own lines, indented two spaces per list level, so that
+rag.chunking keeps them with their Absatz (see the format contract there).
 """
 
 import argparse
@@ -23,8 +26,22 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(text)).strip()
 
 
+_NEWLINE, _INDENT = "\x00", "\x01"  # markers inside the Absatz buffer, never in page text
+
+
+def _absatz_lines(raw: str) -> str:
+    """Turns a marked Absatz buffer into clean lines with list indentation."""
+    lines = []
+    for part in raw.split(_NEWLINE):
+        depth = len(part) - len(part.lstrip(_INDENT))
+        text = _clean(part.lstrip(_INDENT))
+        if text:
+            lines.append("  " * depth + text)
+    return "\n".join(lines)
+
+
 class _LawParser(HTMLParser):
-    """Collects § number, title and the text of each div.jurAbsatz."""
+    """Collects § number, title and the text of each div.jurAbsatz (lists as lines)."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -32,6 +49,7 @@ class _LawParser(HTMLParser):
         self.absaetze: list[str] = []
         self._field: str | None = None
         self._absatz_depth = 0
+        self._list_depth = 0
         self._buf: list[str] = []
 
     def handle_starttag(self, tag, attrs):
@@ -39,7 +57,11 @@ class _LawParser(HTMLParser):
         if self._absatz_depth:
             if tag == "div":
                 self._absatz_depth += 1
-            if tag in ("dt", "dd", "br", "p"):
+            if tag == "dl":
+                self._list_depth += 1
+            elif tag == "dt":
+                self._buf.append(_NEWLINE + _INDENT * self._list_depth)
+            elif tag in ("dd", "br", "p", "div"):
                 self._buf.append(" ")
             return
         if tag == "span" and cls == "jnenbez":
@@ -47,13 +69,19 @@ class _LawParser(HTMLParser):
         elif tag == "span" and cls == "jnentitel":
             self._field = "title"
         elif tag == "div" and cls == "jurAbsatz":
-            self._absatz_depth, self._buf = 1, []
+            self._absatz_depth, self._list_depth, self._buf = 1, 0, []
 
     def handle_endtag(self, tag):
-        if self._absatz_depth and tag == "div":
+        if self._absatz_depth and tag == "dl":
+            self._list_depth = max(0, self._list_depth - 1)
+            self._buf.append(_NEWLINE + _INDENT * self._list_depth)
+        elif self._absatz_depth and tag in ("dd", "p"):
+            self._buf.append(" ")
+        elif self._absatz_depth and tag == "div":
+            self._buf.append(" ")
             self._absatz_depth -= 1
             if not self._absatz_depth:
-                text = _clean("".join(self._buf))
+                text = _absatz_lines("".join(self._buf))
                 if text:
                     self.absaetze.append(text)
         elif tag == "span":
@@ -138,12 +166,13 @@ def _decode(response: httpx.Response) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--force", action="store_true", help="re-download existing files")
+    parser.add_argument("--only-laws", action="store_true", help="skip BMG info pages")
     args = parser.parse_args()
     sources = yaml.safe_load((KNOWLEDGE / "sources.yaml").read_text())
     with httpx.Client(timeout=30, follow_redirects=True,
                       headers={"User-Agent": "kk-app-knowledge-fetch/1.0"}) as client:
         for s in sources:
-            if s["doc_type"] == "leaflet":
+            if s["doc_type"] == "leaflet" or (args.only_laws and s["doc_type"] != "law"):
                 continue
             target = KNOWLEDGE / s["collection"] / f"{s['source']}.md"
             if target.exists() and not args.force:
