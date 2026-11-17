@@ -10,6 +10,14 @@ from .topics import topic_for
 SEND_TIMEOUT_S = 5.0
 
 
+HEADER_FIELDS = ("event_type", "use_case", "actor_type", "data_classification")
+
+
+def kafka_headers(event: EventEnvelope) -> list[tuple[str, bytes]]:
+    """Kafka headers for filtering in Kafbat UI; empty values are left out."""
+    return [(f, str(getattr(event, f)).encode()) for f in HEADER_FIELDS if getattr(event, f)]
+
+
 class EventPublishError(Exception):
     """Raised when an event could not be published."""
 
@@ -41,6 +49,7 @@ class KafkaEventPublisher:
                     topic_for(event.event_type).value,
                     value=event.model_dump_json().encode(),
                     key=event.conversation_id.encode(),
+                    headers=kafka_headers(event),
                 ),
                 timeout=SEND_TIMEOUT_S,
             )

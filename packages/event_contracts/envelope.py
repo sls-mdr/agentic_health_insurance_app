@@ -25,3 +25,4 @@ class EventEnvelope(BaseModel):
     confirmation_reference: str | None = None
     status: str | None = None
     error_code: str | None = None
+    summary: str | None = None  # German one-liner for people (summaries.describe)
