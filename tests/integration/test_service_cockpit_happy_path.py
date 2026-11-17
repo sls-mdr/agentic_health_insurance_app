@@ -87,12 +87,12 @@ async def test_callback_reaches_cockpit(session, settings):
     cb_id = f"TEST-CB-{uuid4().hex[:8]}"
     session.add(m.CallbackRequest(id=cb_id, person_id="P005", contact_point_id="CP-sachsen-psp",
                                   topic="Pflegeberatung für die Mutter", phone="0151 2222222",
-                                  preferred_time="nachmittags", status="requested",
+                                  preferred_time="afternoon", status="requested",
                                   idempotency_key=cb_id))
     await session.commit()
     event = _ctx().new_event("callback.requested",
                              {"callback_id": cb_id, "contact_point_id": "CP-sachsen-psp",
-                              "preferred_time": "nachmittags"},
+                              "preferred_time": "afternoon"},
                              actor_type="tool", data_classification="personal",
                              tool_name="request_callback")
     repo = ServiceRepository(session)
@@ -106,6 +106,7 @@ async def test_callback_reaches_cockpit(session, settings):
         assert await _run_until(settings, f"service-cockpit-test-{uuid4().hex[:8]}", arrived)
         entry = next(r for r in await repo.inbox("callback") if r.event_id == event.event_id)
         assert entry.title.startswith("Rückruf angefragt") and entry.ref_id == cb_id
+        assert "nachmittags" in entry.title
         details = await repo.callback_details(entry.ref_id)
         assert details is not None and details.name == "Erika Muster"
         assert details.phone == "0151 2222222"

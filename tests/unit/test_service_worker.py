@@ -73,3 +73,38 @@ def test_default_settings_ignore_demo_check():
     from service_worker.settings import ServiceSettings
 
     assert "demo-check" in ServiceSettings(database_url="x").ignored_sources
+
+
+def test_parse_skips_tombstone():
+    assert parse(None) is None
+
+
+class BrokenRepo(FakeRepo):
+    async def record(self, event, topic) -> bool:
+        from sqlalchemy.exc import DataError
+
+        if event.payload.get("bad"):
+            raise DataError("INSERT", {}, Exception("invalid byte sequence"))
+        return await super().record(event, topic)
+
+
+class DownRepo(FakeRepo):
+    async def record(self, event, topic) -> bool:
+        from sqlalchemy.exc import OperationalError
+
+        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+
+async def test_event_the_database_rejects_is_skipped(fake_factory):
+    bad = valid_event_bytes("document.uploaded", {"bad": True})
+    good = valid_event_bytes("assistant.response.sent", {})
+    assert await process_batch([("domain-events", bad), ("customer-interactions", good)],
+                               fake_factory, BrokenRepo) == 1
+
+
+async def test_database_down_is_raised_so_offsets_stay_uncommitted(fake_factory):
+    from sqlalchemy.exc import OperationalError
+
+    with pytest.raises(OperationalError):
+        await process_batch([("domain-events", valid_event_bytes("document.uploaded", {}))],
+                            fake_factory, DownRepo)

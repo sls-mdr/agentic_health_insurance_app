@@ -110,3 +110,16 @@ def test_tech_box_present(monkeypatch):
     at = run_with(monkeypatch, FakeData(log=log))
     assert "tech-cockpit" in block_keys(at.main)
     assert "service-cockpit" in text_of(at) and "Rückruf angefragt" in text_of(at)
+
+
+def test_callback_time_is_german_in_card(monkeypatch):
+    details = DETAILS.model_copy(update={"preferred_time": "morning"})
+    at = run_with(monkeypatch, FakeData([CALLBACK], details={"CB-1": details}))
+    assert "vormittags" in text_of(at) and "morning" not in text_of(at)
+
+
+def test_user_text_cannot_inject_markdown(monkeypatch):
+    details = DETAILS.model_copy(update={"topic": "![x](http://evil.example/p.png) **laut**"})
+    at = run_with(monkeypatch, FakeData([CALLBACK], details={"CB-1": details}))
+    text = text_of(at)
+    assert "![x](http" not in text and "**laut**" not in text

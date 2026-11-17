@@ -19,10 +19,10 @@ lint:
 reset-demo:
 	$(COMPOSE) stop service-worker
 	$(COMPOSE) run --rm --build -e APP_PROFILE=demo migration python infra/seed/reset_demo.py
-	$(COMPOSE) start service-worker
+	$(COMPOSE) up -d --no-deps service-worker
 demo-check:
 	uv run pytest -m integration -q tests/integration/test_service_cockpit_happy_path.py
 worker-stop:
 	$(COMPOSE) stop service-worker
 worker-start:
-	$(COMPOSE) start service-worker
+	$(COMPOSE) up -d --no-deps service-worker

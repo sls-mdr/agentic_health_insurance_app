@@ -10,6 +10,7 @@ import json
 import structlog
 from aiokafka import AIOKafkaConsumer
 from pydantic import ValidationError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from data_access import ServiceRepository, make_engine, make_session_factory
 from event_contracts import EventEnvelope, Topic
@@ -18,10 +19,10 @@ from service_worker.settings import ServiceSettings
 logger = structlog.get_logger(__name__)
 
 
-def parse(raw: bytes) -> EventEnvelope | None:
+def parse(raw: bytes | None) -> EventEnvelope | None:
     try:
-        return EventEnvelope.model_validate(json.loads(raw))
-    except (ValueError, ValidationError) as exc:  # JSONDecodeError is a ValueError
+        return EventEnvelope.model_validate(json.loads(raw))  # type: ignore[arg-type]
+    except (TypeError, ValueError, ValidationError) as exc:  # None value, bad JSON, bad schema
         logger.warning("service_worker_skipped_message", error=type(exc).__name__)
         return None
 
@@ -36,11 +37,18 @@ async def process_batch(records: list[tuple[str, bytes]], session_factory,
         event = parse(raw)
         if event is None or event.source_service in ignored_sources:
             continue
-        async with session_factory() as session:
-            if await repo_cls(session).record(event, topic):
-                new += 1
-                logger.info("service_worker_event", event_type=event.event_type, topic=topic)
-            await session.commit()
+        try:
+            async with session_factory() as session:
+                if await repo_cls(session).record(event, topic):
+                    new += 1
+                    logger.info("service_worker_event", event_type=event.event_type,
+                                topic=topic)
+                await session.commit()
+        except OperationalError:
+            raise  # database unreachable: crash, offsets stay uncommitted, replay after restart
+        except SQLAlchemyError as exc:  # this one event can never be stored: skip it
+            logger.warning("service_worker_event_rejected", event_id=event.event_id,
+                           event_type=event.event_type, topic=topic, error=type(exc).__name__)
     return new
 
 

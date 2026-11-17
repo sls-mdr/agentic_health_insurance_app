@@ -72,6 +72,12 @@ TEMPLATES: dict[str, str] = {
 }
 
 
+# fixed codes shown in German (request_callback's preferred_time is morning|afternoon|any)
+VALUE_LABELS: dict[str, dict[str, str]] = {
+    "preferred_time": {"morning": "vormittags", "afternoon": "nachmittags", "any": "egal"},
+}
+
+
 def _value(value: Any) -> str:
     if value is None or value == "":
         return "–"
@@ -85,6 +91,15 @@ def describe(event_type: str, payload: dict[str, Any]) -> str:
     template = TEMPLATES.get(event_type)
     if template is None:
         return f"Ereignis: {event_type}"
-    names = {f for _, f, _, _ in string.Formatter().parse(template) if f}
-    values = {n: _value(payload.get(n)) if n in SAFE_FIELDS else "–" for n in names}
-    return template.format(**values)
+    try:
+        names = {f for _, f, _, _ in string.Formatter().parse(template) if f}
+        values = {n: _value(_label(n, payload.get(n))) if n in SAFE_FIELDS else "–"
+                  for n in names}
+        return template.format(**values)
+    except Exception:  # a summary must never stop an event (or the chat turn) from going out
+        return f"Ereignis: {event_type}"
+
+
+def _label(field: str, value: Any) -> Any:
+    labels = VALUE_LABELS.get(field)
+    return labels.get(value, value) if labels and isinstance(value, str) else value

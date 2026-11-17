@@ -38,3 +38,17 @@ def test_new_event_sets_summary():
     e = ctx.new_event("security.crisis.detected", {"source": "rule"}, actor_type="system",
                       data_classification="internal")
     assert e.summary == describe("security.crisis.detected", {"source": "rule"})
+
+
+def test_callback_time_is_german():
+    s = describe("callback.requested", {"contact_point_id": "CP-1", "preferred_time": "afternoon"})
+    assert "nachmittags" in s and "afternoon" not in s
+    assert "egal" in describe("callback.requested", {"preferred_time": "any"})
+
+
+def test_describe_never_raises_for_any_payload_values():
+    odd = {f: v for f in SAFE_FIELDS for v in ([1, 2],)}
+    for t in EVENT_TOPICS:
+        for payload in (odd, {f: {"a": 1} for f in SAFE_FIELDS}, {f: None for f in SAFE_FIELDS}):
+            assert isinstance(describe(t, payload), str)
+    assert "2" in describe("rag.answer.created", {"cited": [1, 2]})

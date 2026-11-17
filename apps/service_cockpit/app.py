@@ -15,6 +15,13 @@ from streamlit_ui.theme import inject_styles
 
 GROUP_ID = "service-cockpit"
 LOCAL = ZoneInfo("Europe/Berlin")
+TIMES = {"morning": "vormittags", "afternoon": "nachmittags", "any": "egal"}
+MARKDOWN_CHARS = set("\\`*_{}[]()#+-.!|<>~")
+
+
+def _md(text: str | None) -> str:
+    """Escape text that came from the chat (e.g. the callback topic) for st.markdown."""
+    return "".join(f"\\{c}" if c in MARKDOWN_CHARS else c for c in (text or ""))
 
 
 def get_data() -> CockpitData:
@@ -31,11 +38,11 @@ def _callback_card(data: CockpitData, entry: InboxItem) -> None:
         if details is None:
             st.markdown(f"**Rückruf** · Details werden geladen …  \n{entry.title}")
         else:
+            time = TIMES.get(details.preferred_time or "any", details.preferred_time)
             st.markdown(
-                f"**{details.name}** · Telefon {details.phone}  \n"
-                f"Thema: {details.topic}  \n"
-                f"Wunschzeit: {details.preferred_time or '–'} · "
-                f"Anlaufstelle: {details.contact_point}")
+                f"**{_md(details.name)}** · Telefon {_md(details.phone)}  \n"
+                f"Thema: {_md(details.topic)}  \n"
+                f"Wunschzeit: {_md(time)} · Anlaufstelle: {_md(details.contact_point)}")
         st.caption(f"Angefragt {_time(entry.occurred_at)} · Gespräch {entry.conversation_id}")
         st.button("Erledigt", key=f"done-{entry.event_id}", type="primary",
                   on_click=data.mark_done, args=(entry.event_id,))
@@ -66,7 +73,7 @@ def _security(data: CockpitData) -> None:
                    if entry.event_type == "security.crisis.detected"
                    and entry.insured_person_id else None)
         if contact is not None:  # only a crisis names the person, so someone can help
-            line += f"  \n{contact.name} · Telefon {contact.phone or '–'}"
+            line += f"  \n{_md(contact.name)} · Telefon {_md(contact.phone) or '–'}"
         else:
             line += f"  \nGespräch `{entry.conversation_id}`"
         st.markdown(line)
