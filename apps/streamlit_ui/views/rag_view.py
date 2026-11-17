@@ -8,11 +8,12 @@ def _rows(hits: list[HitView]) -> list[dict]:
              "Score": round(h.score, 3)} for h in hits]
 
 
-def render_rag_trace(trace: RagTrace | None) -> None:
-    """Shows how the answer was found: question rewriting, search variants, hits."""
+def render_rag_trace(trace: RagTrace | None, n: int = 0) -> None:
+    """Shows how the answer was found: question rewriting, search variants, hits.
+    Technical detail for the course: dark box with key tech-rag-<n>."""
     if trace is None:
         return
-    with st.expander("RAG-Ablauf"):
+    with st.container(key=f"tech-rag-{n}"), st.expander("RAG-Ablauf"):
         st.markdown(f"**Originalfrage:** {trace.original_question}")
         st.markdown(f"**Eigenständige Frage:** {trace.standalone_question}")
         st.markdown("**Suchvarianten:**\n" + "\n".join(f"- {v}" for v in trace.variants))

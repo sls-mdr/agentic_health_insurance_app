@@ -1,0 +1,16 @@
+# Look "Weiche Karten" (docs/superpowers/specs/2026-11-17-frontend-weiche-karten-design.md).
+# Card, bubble and TECHNIK styles live in apps/streamlit_ui/theme.py.
+[theme]
+base = "light"
+primaryColor = "#2f6fde"
+linkColor = "#2f6fde"
+backgroundColor = "#eef3f9"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1c2838"
+borderColor = "#e3e9f1"
+font = "'Nunito Sans':https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700&display=swap"
+baseRadius = "12px"
+showSidebarBorder = true
+
+[theme.sidebar]
+backgroundColor = "#ffffff"

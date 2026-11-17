@@ -13,7 +13,13 @@ from orchestrator_api.contracts import (
 )
 from streamlit_ui import export
 from streamlit_ui.api_client import ApiClient
-from streamlit_ui.views.chat import render_assistant, render_history
+from streamlit_ui.theme import inject_styles
+from streamlit_ui.views.chat import (
+    ASSISTANT_AVATAR,
+    render_assistant,
+    render_history,
+    render_user,
+)
 from streamlit_ui.views.costs import render_session_costs
 from streamlit_ui.views.help import render_help
 from streamlit_ui.views.steps import step_line
@@ -25,10 +31,15 @@ def get_client() -> ApiClient:
     return ApiClient(os.environ.get("API_BASE_URL", "http://localhost:8000"))
 
 
+def first_name(display_name: str) -> str:
+    return display_name.split()[0] if display_name.split() else ""
+
+
 def _select_profile(client) -> str:
     profiles = client.list_profiles()
     labels = {p.id: f"{p.display_name} ({p.scenario})" for p in profiles}
     person = st.sidebar.selectbox("Profil", list(labels), format_func=labels.get)
+    st.session_state["person_name"] = next(p.display_name for p in profiles if p.id == person)
     if st.session_state.get("person") != person:
         st.session_state["person"] = person
         st.session_state["session"] = client.create_session(person)
@@ -84,7 +95,8 @@ def _render_export(person: str) -> None:
 def _consume(lines) -> ChatResponse | None:
     """Show streamed steps in a status box; return the final response."""
     final = None
-    with st.status("Anfrage läuft …", expanded=False) as status:
+    # technical detail for the course: dark box (key tech-status, style in theme.py)
+    with st.container(key="tech-status"), st.status("Anfrage läuft …", expanded=False) as status:
         for line in lines:
             if isinstance(line, StepLine):
                 if line.step.status == "info":
@@ -102,8 +114,8 @@ def _consume(lines) -> ChatResponse | None:
 def _show_and_store(user_text: str, final: ChatResponse | None) -> None:
     if final is None:
         return
-    with st.chat_message("assistant"):
-        render_assistant(final)
+    with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
+        render_assistant(final, len(st.session_state["history"]))
     st.session_state["history"].append((user_text, final))
 
 
@@ -113,8 +125,7 @@ def _handle_confirmation(client, person: str) -> None:
         return
     confirmation_id, decision, corrections = request
     label = "Bestätigen" if decision == "approve" else "Ablehnen"
-    with st.chat_message("user"):
-        st.markdown(label)
+    render_user(label, len(st.session_state["history"]))
     final = _consume(client.stream_confirm(ConfirmRequest(
         session_id=st.session_state["session"].session_id, insured_person_id=person,
         confirmation_id=confirmation_id, decision=decision, corrections=corrections)))
@@ -122,10 +133,12 @@ def _handle_confirmation(client, person: str) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="KK-Assistent", page_icon="💬")
-    st.title("KK-Assistent")
+    st.set_page_config(page_title="KK-Assistent", page_icon=":material/health_and_safety:")
+    inject_styles()
     client = get_client()
     person = _select_profile(client)
+    st.title(f"Hallo {first_name(st.session_state['person_name'])}")
+    st.caption("Fragen zu Leistungen, Pflege und Bescheiden")
     document_id = _select_document(client, person)
     render_help()
     render_history(st.session_state["history"])
@@ -133,8 +146,7 @@ def main() -> None:
 
     typed = st.chat_input("Ihre Frage")
     if prompt := typed or st.session_state.pop("queued_message", None):
-        with st.chat_message("user"):
-            st.markdown(prompt)
+        render_user(prompt, len(st.session_state["history"]))
         final = _consume(client.stream_chat(ChatRequest(
             session_id=st.session_state["session"].session_id,
             insured_person_id=person, message=prompt, document_id=document_id)))

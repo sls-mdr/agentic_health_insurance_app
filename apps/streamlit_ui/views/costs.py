@@ -15,9 +15,12 @@ def session_totals(history: list[ChatResponse]) -> tuple[int, float]:
     return tokens, round(cost, 10)
 
 
-def render_details(response: ChatResponse) -> None:
-    """Per message: one row per model call, then the graph steps with durations."""
-    with st.expander("Details"):
+def render_details(response: ChatResponse, n: int = 0) -> None:
+    """Per message: one row per model call, then the graph steps with durations.
+    Technical detail for the course: dark box with key tech-details-<n>."""
+    if not (response.usage and response.usage.calls) and not response.steps:
+        return
+    with st.container(key=f"tech-details-{n}"), st.expander("Details"):
         if response.usage and response.usage.calls:
             st.dataframe([{
                 "Rolle": c.role.value, "Modell": c.model, "Zweck": c.purpose,
@@ -30,6 +33,7 @@ def render_details(response: ChatResponse) -> None:
 
 def render_session_costs(history: list[ChatResponse]) -> None:
     tokens, cost = session_totals(history)
-    left, right = st.sidebar.columns(2)
+    # technical detail for the course: dark box (key tech-costs, style in theme.py)
+    left, right = st.sidebar.container(key="tech-costs").columns(2)
     left.metric("Kosten dieser Sitzung", f"{cost:.4f} $")
     right.metric("Tokens", f"{tokens:,}".replace(",", "."))
