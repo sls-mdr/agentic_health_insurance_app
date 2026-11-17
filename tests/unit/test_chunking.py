@@ -109,3 +109,31 @@ def test_real_laws_lose_nothing_and_gain_only_hints():
     care = [c for d in load_documents(ROOT / "knowledge/care_knowledge") if d.doc_type == "law"
             for c in chunk_document(d, "m")]
     assert sum("Hinweis" in c.metadata.section for c in care) == 8
+
+
+def long_list_absatz(n_items=4, item_len=500) -> str:
+    items = "\n".join(f"  {i}. " + "x" * item_len + f" Punkt{i}" for i in range(1, n_items + 1))
+    return (H + "(2) Maßgeblich sind folgende Bereiche:\n" + items + "\n    a) Unterpunkt\n"
+            "Schlusssatz.")
+
+
+def test_long_list_absatz_split_per_number():
+    cs = chunk_document(law(long_list_absatz()), "m")
+    assert [c.metadata.section for c in cs] == [f"§ 37 Abs. 2 Nr. {i} SGB XI" for i in range(1, 5)]
+    assert all(c.text.startswith(H + "(2) Maßgeblich sind folgende Bereiche:\n  ") for c in cs)
+    assert "    a) Unterpunkt" in cs[3].text and cs[3].text.endswith("Schlusssatz.")
+
+
+def test_short_list_absatz_stays_one_chunk():
+    cs = chunk_document(law(H + "(1) Das Pflegegeld beträgt\n  1. 347 Euro,\n  2. 599 Euro."), "m")
+    assert len(cs) == 1
+
+
+def test_long_absatz_without_list_stays_one_chunk():
+    cs = chunk_document(law(H + "(1) " + "Wort " * 400), "m")
+    assert [c.metadata.section for c in cs] == ["§ 37 Abs. 1 SGB XI"]
+
+
+def test_indented_parenthesis_is_not_a_new_absatz():
+    cs = chunk_document(law(H + "(1) Es gilt:\n  (2) kein Absatz, sondern Listentext"), "m")
+    assert [c.metadata.section for c in cs] == ["§ 37 Abs. 1 SGB XI"]

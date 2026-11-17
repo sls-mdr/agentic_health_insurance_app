@@ -22,6 +22,8 @@ from rag.models import Chunk, ChunkMetadata
 _LAW_HEADING = re.compile(r"^##\s*§\s*(?P<num>\S+)\s.*\((?P<law>[^)]+)\)\s*$")
 _ABSATZ = re.compile(r"^\((?P<n>\d+[a-z]?)\)\s")
 _HINT = re.compile(r"^\(\+\+\+")
+_TOP_ITEM = re.compile(r"^  (?P<nr>\d+[a-z]?|[a-z]{1,2})[.)]\s")  # first list level only
+LIST_SPLIT_MIN_CHARS = 1500  # longer Absätze with a list are split per number
 _MD_HEADING = re.compile(r"^#{1,6}\s+(?P<title>.+?)\s*$", re.MULTILINE)
 
 _SPLITTER = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=100,
@@ -64,8 +66,8 @@ def _group_law_lines(body: list[str]) -> list[tuple[str, list[str]]]:
     """Groups body lines into ("pre" | "absatz" | "hint", lines) in document order."""
     groups: list[tuple[str, list[str]]] = []
     for line in body:
-        kind = ("hint" if _HINT.match(line.strip()) else
-                "absatz" if _ABSATZ.match(line.strip()) else None)
+        kind = ("hint" if _HINT.match(line) else
+                "absatz" if _ABSATZ.match(line) else None)  # indented lines never start one
         if kind == "hint" and groups and groups[-1][0] == "hint":
             groups[-1][1].append(line)
         elif kind is not None:
@@ -85,6 +87,17 @@ def assert_complete(source: str, body: list[str], chunks: list[Chunk]) -> None:
             raise ValueError(f"{source}: Zeile fehlt im Chunking: {line.strip()[:80]}")
 
 
+def _split_absatz(lines: list[str]) -> list[tuple[str | None, list[str]]]:
+    """Long Absatz with a list → (number, lead lines + item lines) per top-level item."""
+    starts = [i for i, ln in enumerate(lines) if _TOP_ITEM.match(ln)]
+    if len("\n".join(lines)) <= LIST_SPLIT_MIN_CHARS or len(starts) < 2:
+        return [(None, lines)]
+    lead = lines[:starts[0]]
+    ends = starts[1:] + [len(lines)]  # trailing text stays with the last item
+    return [(_TOP_ITEM.match(lines[a])["nr"], lead + lines[a:b])  # type: ignore[index]
+            for a, b in zip(starts, ends)]
+
+
 def chunk_legal(doc: KnowledgeDoc, model: str) -> list[Chunk]:
     lines = [ln.rstrip() for ln in doc.text.strip().splitlines() if ln.strip()]
     heading, body = lines[0].strip(), lines[1:]
@@ -97,8 +110,13 @@ def chunk_legal(doc: KnowledgeDoc, model: str) -> list[Chunk]:
         chunks = []
         for kind, group in groups:
             if kind == "absatz":
-                section = f"§ {num} Abs. {_ABSATZ.match(group[0].strip())['n']} {law}"  # type: ignore[index]
-            elif kind == "hint":
+                absatz = _ABSATZ.match(group[0])["n"]  # type: ignore[index]
+                for nr, part in _split_absatz(group):
+                    section = f"§ {num} Abs. {absatz}" + (f" Nr. {nr}" if nr else "") + f" {law}"
+                    chunks.append(_chunk(doc, len(chunks), "\n".join([heading, *part]), section,
+                                         model))
+                continue
+            if kind == "hint":
                 section = f"§ {num} Hinweis {law}"
             else:
                 section = f"§ {num} {law}"
