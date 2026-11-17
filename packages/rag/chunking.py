@@ -93,9 +93,16 @@ def _split_absatz(lines: list[str]) -> list[tuple[str | None, list[str]]]:
     if len("\n".join(lines)) <= LIST_SPLIT_MIN_CHARS or len(starts) < 2:
         return [(None, lines)]
     lead = lines[:starts[0]]
-    ends = starts[1:] + [len(lines)]  # trailing text stays with the last item
-    return [(_TOP_ITEM.match(lines[a])["nr"], lead + lines[a:b])  # type: ignore[index]
-            for a, b in zip(starts, ends)]
+    # unindented text after the last item is not part of it and becomes its own part
+    tail = next((i for i in range(starts[-1] + 1, len(lines))
+                 if not lines[i].startswith(" ")), len(lines))
+    ends = starts[1:] + [tail]
+    parts: list[tuple[str | None, list[str]]] = [
+        (_TOP_ITEM.match(lines[a])["nr"], lead + lines[a:b])  # type: ignore[index]
+        for a, b in zip(starts, ends)]
+    if tail < len(lines):
+        parts.append((None, lines[tail:]))
+    return parts
 
 
 def chunk_legal(doc: KnowledgeDoc, model: str) -> list[Chunk]:

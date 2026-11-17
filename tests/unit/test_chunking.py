@@ -119,9 +119,12 @@ def long_list_absatz(n_items=4, item_len=500) -> str:
 
 def test_long_list_absatz_split_per_number():
     cs = chunk_document(law(long_list_absatz()), "m")
-    assert [c.metadata.section for c in cs] == [f"§ 37 Abs. 2 Nr. {i} SGB XI" for i in range(1, 5)]
-    assert all(c.text.startswith(H + "(2) Maßgeblich sind folgende Bereiche:\n  ") for c in cs)
-    assert "    a) Unterpunkt" in cs[3].text and cs[3].text.endswith("Schlusssatz.")
+    assert [c.metadata.section for c in cs] == (
+        [f"§ 37 Abs. 2 Nr. {i} SGB XI" for i in range(1, 5)] + ["§ 37 Abs. 2 SGB XI"])
+    assert all(c.text.startswith(H + "(2) Maßgeblich sind folgende Bereiche:\n  ")
+               for c in cs[:4])
+    assert cs[3].text.endswith("    a) Unterpunkt")
+    assert cs[4].text == H + "Schlusssatz."  # text after the list is its own chunk
 
 
 def test_short_list_absatz_stays_one_chunk():
