@@ -104,6 +104,13 @@
   law: SGB V
   as_of: '2026-10-30'
 - collection: legal_knowledge
+  source: sgb5_33
+  url: https://www.gesetze-im-internet.de/sgb_5/__33.html
+  title: § 33 SGB V
+  doc_type: law
+  law: SGB V
+  as_of: '2026-11-20'
+- collection: legal_knowledge
   source: bmg_beschwerden
   url: https://www.bundesgesundheitsministerium.de/service/buergertelefon/beschwerden-ueber-die-kranken-oder-pflegeversicherung
   title: 'BMG: Beschwerden über die Kranken- oder Pflegeversicherung'
