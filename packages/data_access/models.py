@@ -165,3 +165,33 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class ServiceEventLog(Base):
+    """Every event the service worker has read (design 2026-11-17, service cockpit)."""
+
+    __tablename__ = "service_event_log"
+    event_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    event_type: Mapped[str] = mapped_column(Text)
+    topic: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    conversation_id: Mapped[str] = mapped_column(Text)
+    use_case: Mapped[str | None] = mapped_column(Text, nullable=True)
+    actor_type: Mapped[str] = mapped_column(Text)
+
+
+class ServiceInbox(Base):
+    """Work items for the service team: callbacks, security hints, objection drafts."""
+
+    __tablename__ = "service_inbox"
+    event_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    kind: Mapped[str] = mapped_column(Text, index=True)  # callback | security | objection
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    title: Mapped[str] = mapped_column(Text)
+    event_type: Mapped[str] = mapped_column(Text)
+    conversation_id: Mapped[str] = mapped_column(Text)
+    insured_person_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ref_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(Text, default="open")  # open | done
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

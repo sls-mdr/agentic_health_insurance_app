@@ -5,5 +5,7 @@
         "ms-python.python",
         "redhat.vscode-yaml",
         "tamasfe.even-better-toml",
+        "ms-vscode.makefile-tools",
+        "tomoki1207.pdf",
     ]
 }

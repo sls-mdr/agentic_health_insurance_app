@@ -3,6 +3,7 @@ from typing import Any
 from uuid import uuid4
 
 from .envelope import EventEnvelope
+from .summaries import describe
 
 
 class EventContext:
@@ -32,6 +33,10 @@ class EventContext:
         data_classification: str,
         **optional: Any,
     ) -> EventEnvelope:
+        use_case = optional.pop("use_case", self.use_case)
+        if "summary" not in optional:
+            context = {"tool_name": optional.get("tool_name"), "use_case": use_case}
+            optional["summary"] = describe(event_type, {**context, **payload})
         event = EventEnvelope(
             event_id=uuid4().hex,
             event_type=event_type,
@@ -40,7 +45,7 @@ class EventContext:
             causation_id=self.last_event_id,
             conversation_id=self.conversation_id,
             insured_person_id=self.insured_person_id,
-            use_case=optional.pop("use_case", self.use_case),
+            use_case=use_case,
             actor_type=actor_type,  # type: ignore[arg-type]
             data_classification=data_classification,  # type: ignore[arg-type]
             payload=payload,

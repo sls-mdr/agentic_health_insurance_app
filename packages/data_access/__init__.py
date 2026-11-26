@@ -9,9 +9,17 @@ from data_access.repositories import (
     DocumentRepository,
     ProfileRepository,
 )
+from data_access.service_repository import (
+    CallbackDetails,
+    CockpitStats,
+    PersonContact,
+    ServiceRepository,
+    inbox_kind,
+)
 
 __all__ = [
     "BenefitRepository", "CallbackRepository", "CaseRepository", "ContactPointRepository",
     "ConversationRepository", "ConversationRow", "DocumentRepository", "ProfileRepository",
     "make_engine", "make_session_factory",
+    "CallbackDetails", "CockpitStats", "PersonContact", "ServiceRepository", "inbox_kind",
 ]
