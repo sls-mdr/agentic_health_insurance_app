@@ -143,7 +143,7 @@ the same lag.
    → "Ihre Änderung ist gespeichert: Adresse. …"
 3. Cockpit: no new card, but "Outbox: … Ereignisse warten" goes up (18 in the rehearsal).
 4. `make kafka-resume` → the outbox goes to 0 and the second card appears. After a short pause
-   this takes a few seconds. After a long one (tested with 100 seconds) it can take up to a
+   this takes a few seconds. After a long one (tested with 100 seconds) allow up to a
    minute, because `service-worker` may restart once. Keep talking; no action is needed.
 
 **Point at:** the success message in the chat, the outbox counter, and the second card with
@@ -192,6 +192,24 @@ direkte Aufruf richtig.“
 **Ask:** **„Welche Ereignisse in euren Systemen interessieren mehr als einen Dienst?“**
 
 **If it fails:** ask the question without the table.
+
+## Measured in the technical rehearsal (1 December 2026)
+
+Run through the chat API against the real stack, with real models. These are system times only,
+**without speaking or clicking**. Time the full and the short version yourself.
+
+| Step | Result |
+|---|---|
+| Change an address: answer with before and after | 4.8 s |
+| Card stored for the cockpit (shown at its next refresh, up to 3 s) | 0.6 s; trail of 18 events |
+| Reader down | `make worker-stop` 10 s, lag 9, back to 0 about 2 s after the start |
+| Kafka down for just over 100 s | the chat answered in 3.2 s, 18 events waited in the outbox |
+| Kafka back | outbox empty after 0.6 s, second card 1.1 s later |
+| All events of the conversation in Kafka | 45 events, **one of them twice**; no address in any payload or summary |
+
+The duplicate is a good example of at-least-once delivery: the cockpit recognised it by its
+`event_id`, and the trail still has 18 events. It does not happen every time, so do not promise
+it. `service-worker` restarted once after the long outage and caught up on its own.
 
 ## If something goes wrong
 
