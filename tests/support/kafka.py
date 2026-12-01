@@ -2,11 +2,35 @@
 
 import asyncio
 import json
+import os
+import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 
 from aiokafka import AIOKafkaConsumer
 from aiokafka.admin import AIOKafkaAdminClient
 
 from event_contracts import EventContext, EventEnvelope, Topic
+
+ROOT = Path(__file__).resolve().parents[2]
+COMPOSE = ["docker", "compose", "-f", "infra/compose/docker-compose.yml", "--env-file", ".env"]
+
+
+def compose(*args: str, env: dict | None = None) -> None:
+    subprocess.run([*COMPOSE, *args], cwd=ROOT, check=True, capture_output=True,
+                   env={**os.environ, **(env or {})})
+
+
+@contextmanager
+def kafka_paused() -> Iterator[None]:
+    """Kafka does not answer inside the block and always resumes afterwards."""
+    compose("pause", "kafka")
+    try:
+        yield
+    finally:
+        compose("unpause", "kafka")
+
 
 DEMO_CHECK_SOURCE = "demo-check"  # the running service-worker ignores these events
 

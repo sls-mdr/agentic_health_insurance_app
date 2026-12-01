@@ -12,7 +12,8 @@ async def test_reset_restores_seed(settings_demo):
     report = await reset_demo(settings_demo)
     assert await count_all_callbacks("P005") == 0 and await count_persons() == 50
     assert set(report.topics_recreated) == {t.value for t in Topic}
-    assert "callback_request" in report.tables_truncated
+    assert {"callback_request", "audit_outbox", "master_data_history"} <= \
+        set(report.tables_truncated)
 
 
 def test_refuses_outside_demo_profile(monkeypatch):
