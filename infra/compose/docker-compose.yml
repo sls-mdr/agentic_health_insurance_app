@@ -115,6 +115,17 @@ services:
       timeout: 3s
       retries: 20
 
+  # Publishes audit_outbox to Kafka in order. Run exactly one instance (event order).
+  outbox-worker:
+    image: kk-app:local
+    command: ["python", "-m", "outbox_worker"]
+    environment: *app-env
+    restart: unless-stopped
+    depends_on:
+      kafka: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      migration: {condition: service_completed_successfully}
+
   # Reads every Kafka topic as consumer group "service-cockpit" and keeps the service
   # cockpit's read model in Postgres. The chat app does not depend on it.
   service-worker:

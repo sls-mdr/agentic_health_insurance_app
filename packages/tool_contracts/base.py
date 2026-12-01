@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 from domain import UseCase
-from event_contracts import EventContext, EventPublisher
+from event_contracts import EventContext, TransactionalEventPublisher
 
 
 class ToolResult(BaseModel):
@@ -43,7 +43,7 @@ class ToolCallContext:
     insured_person_id: str
     conversation_id: str
     events: EventContext
-    publisher: EventPublisher
+    publisher: TransactionalEventPublisher
     session_factory: Any  # async_sessionmaker[AsyncSession] or a test stub
     today: date
     idempotency_key: str | None = None

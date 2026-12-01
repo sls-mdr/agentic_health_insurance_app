@@ -17,9 +17,9 @@ e2e:
 lint:
 	uv run ruff check .
 reset-demo:
-	$(COMPOSE) stop service-worker
+	$(COMPOSE) stop outbox-worker service-worker
 	$(COMPOSE) run --rm --build -e APP_PROFILE=demo migration python infra/seed/reset_demo.py
-	$(COMPOSE) up -d --no-deps service-worker
+	$(COMPOSE) up -d --no-deps outbox-worker service-worker
 demo-check:
 	uv run pytest -m integration -q tests/integration/test_service_cockpit_happy_path.py
 worker-stop:

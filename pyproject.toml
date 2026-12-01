@@ -40,7 +40,7 @@ packages = [
   "packages/model_gateway", "packages/tool_contracts", "packages/data_access",
   "packages/security", "packages/rag", "packages/agent_graphs",
   "packages/observability", "apps/orchestrator_api", "apps/streamlit_ui",
-  "apps/service_worker", "apps/service_cockpit",
+  "apps/service_worker", "apps/service_cockpit", "apps/outbox_worker",
 ]
 
 [tool.ruff]
@@ -58,6 +58,7 @@ known-first-party = [
   "app_settings", "domain", "event_contracts", "model_gateway", "tool_contracts",
   "data_access", "security", "rag", "agent_graphs", "observability",
   "orchestrator_api", "streamlit_ui", "service_worker", "service_cockpit",
+  "outbox_worker",
 ]
 
 [tool.pytest.ini_options]
