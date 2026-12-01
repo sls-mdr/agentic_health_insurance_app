@@ -1,9 +1,14 @@
-# Agentic Health Insurance App – Phase 1
+# Agentic Health Insurance App
 
 A chat prototype for a **fictional** German health insurance fund. Insured persons ask in
-German about their benefits, a notice (Bescheid) and objection, and long-term care. A
+German about their benefits, a notice (Bescheid) and objection, and long-term care, and they
+can change their master data. A
 LangGraph agent answers with tool results and numbered sources, asks before anything with an
-external effect happens, and writes every step to Kafka.
+external effect happens, and records every step as an event for Kafka.
+
+**Status:** Phase 1 is done. Phase 2 is partly done: transactional outbox, idempotent writes
+and master-data changes work; the confirmed profile memory is still open. **Kafka talk:** start
+with the [guide](docs/kafka/README.md) and the [demo script](docs/demo_script.md).
 
 > **All data is fictional.** Persons, notices, contact points and leaflets are invented for
 > training purposes. The app gives no diagnosis, no individual treatment advice and no legal
@@ -27,7 +32,7 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 | Similarity search | ✅ | Chroma, cosine ([`store.py`](packages/rag/store.py)) |
 | Query translation | ✅ | Multi-query + step-back ([`packages/rag/graph.py`](packages/rag/graph.py)) |
 | Structured retrieval with metadata filter | ✅ | `where={"lang": "de"}`, `doc_type` filter |
-| At least 3 tools | ✅ | 8 tools, see [Tools](#tools) |
+| At least 3 tools | ✅ | 11 tools, see [Tools](#tools) |
 | Focused domain | ✅ | German statutory health and care insurance |
 | Domain-specific prompts | ✅ | [`packages/agent_graphs/prompts.py`](packages/agent_graphs/prompts.py) |
 | Security measures | ✅ | Confirmations, model policy, cloud filter, safety node, validation |
@@ -74,6 +79,7 @@ flowchart LR
     ROUTE --> SG1[Benefit history]
     ROUTE --> SG5[Notice and objection]
     ROUTE --> SG6[Care guide]
+    ROUTE --> SG7[Master data]
     POLICY --> OR[OpenRouter]
     OR --> M1[PRIVATE_DATA]
     OR --> M2[CLOUD_STANDARD]
@@ -82,7 +88,9 @@ flowchart LR
     SG5 --> RAG[RAG subgraph + query translation]
     SG6 --> RAG
     RAG --> CH[(ChromaDB)]
-    API -. Phase 1: publish before commit .-> KAFKA[Kafka]
+    API -- changes + events in audit_outbox --> PG
+    PG --> OW[Outbox worker]
+    OW --> KAFKA[Kafka]
     KAFKA --> KUI[Kafbat UI]
     KAFKA -- consumer group service-cockpit --> SW[Service worker]
     SW --> PG
@@ -107,13 +115,17 @@ make up                       # builds, migrates, seeds, ingests the knowledge b
 |---|---|
 | http://localhost:8501 | Streamlit chat |
 | http://localhost:8000/docs | FastAPI (OpenAPI) |
-| http://localhost:8000/health/ready | Readiness (Postgres, Chroma, Kafka, private route) |
+| http://localhost:8000/health/ready | Readiness (Postgres, Chroma, private route; the API does not need Kafka) |
 | http://localhost:8080 | Kafbat UI (cluster `kk`) |
 | http://localhost:8502 | Service cockpit for the insurer's service team (built from Kafka events) |
 
 ```bash
 make reset-demo   # empty the database, reload the seed, recreate the Kafka topics
-make demo-check   # before a demo: an event reaches the service cockpit via Kafka (no model)
+make demo-check   # before a demo: cockpit, outbox and a short Kafka outage (no model)
+make kafka-lag    # how many events the service worker still has to read
+make worker-stop  # stop the service worker (make worker-start)
+make kafka-pause  # simulate a Kafka outage (make kafka-resume)
+make kafka-replay # a new consumer group reads domain-events from the start
 make down         # stop the stack
 ```
 
@@ -127,10 +139,11 @@ unchanged chunks.
 | Benefit history (Story 1) | „Welche Leistungen hatte ich letztes Jahr?“ · „Zeig mir meine Arztbesuche seit März.“ |
 | Notice and objection (Story 5) | Select a notice in the sidebar, then „Bitte erkläre mir meinen Bescheid.“ · „Ich möchte Widerspruch einlegen.“ |
 | Care guide (Story 6) | „Meine Mutter kommt allein nicht mehr zurecht. Was kann ich tun?“ · „Ja, bitte Rückruf.“ |
+| Master data (Story 7) | „Ich bin umgezogen. Meine neue Adresse ist Rosenweg 8, 04109 Leipzig.“ · „Welche Stammdaten sind gespeichert?“ |
 
 | Profile | Name | Scenario |
 |---|---|---|
-| P001 | Max Beispiel | Benefits 2024–2026 with diagnoses |
+| P001 | Max Beispiel | Benefits 2024–2026 with diagnoses; address change in the Kafka talk |
 | P002 | Lena Probe | Benefits only in 2024 (empty period this year) |
 | P003 | Jonas Testmann | Notice N001 (rollator refused, clear Rechtsbehelfsbelehrung) |
 | P004 | Sabine Vorlage | Notices N002 (no Belehrung) and N003 (unclear Belehrung) |
@@ -139,13 +152,14 @@ unchanged chunks.
 | P007 | Peter Beispielhaft | Notice N004 (rehab partly refused) |
 
 P008–P050 are generated (fixed seed): households, home and work addresses, 0–30 benefits each.
-A guided 10-minute walkthrough: [`docs/demo_script.md`](docs/demo_script.md).
+The Kafka talk (8 or 16 minutes) and demos of all use cases:
+[`docs/demo_script.md`](docs/demo_script.md).
 
 ## Model roles and privacy route
 
 | Role | Model | Used for |
 |---|---|---|
-| `PRIVATE_DATA` | `openai/gpt-4.1-mini` | Routing, safety classifier, benefits, notices (incl. their RAG), callback agent |
+| `PRIVATE_DATA` | `openai/gpt-4.1-mini` | Routing, safety classifier, benefits, notices (incl. their RAG), callback agent, master data |
 | `CLOUD_STANDARD` | `google/gemini-3.5-flash-lite` | Care: slot extraction, query rewriting, grading |
 | `CLOUD_REASONING` | `google/gemini-3.5-flash` | Care: final RAG answer |
 | Embeddings | `openai/text-embedding-3-small` | Knowledge base and queries |
@@ -155,7 +169,8 @@ A guided 10-minute walkthrough: [`docs/demo_script.md`](docs/demo_script.md).
   (result on 2026-10-30: `zdr`). If not, the app falls back to `data_collection: "deny"`
   only, logs `private_route_degraded`, and `/health/ready` shows it (design 6.12). This
   relaxation is acceptable only because all data is fictional.
-- Benefit, diagnosis and notice data never reach a cloud role. Care cloud roles receive only
+- Benefit, diagnosis, notice and master data never reach a cloud role. Messages handled by the
+  master-data flow are also left out when the conversation moves on to care. Care cloud roles receive only
   the clarified care situation (allowed fields) and text with name, insurance number, birth
   date and phone removed (`packages/security/cloud_filter.py`).
 - Classification roles run at temperature 0. The model choice comes from the evaluation
@@ -197,11 +212,15 @@ question ─► contextualize (standalone question, only with history)
 | `search_verified_health_information` | Search the care knowledge base | – |
 | `find_contact_point` | Fictional care counselling points in the person's region | – |
 | `request_callback` | Request a callback from a counselling point | **yes – confirmed** |
+| `get_insured_profile` | Current master data of the signed-in person | – |
+| `validate_master_data_change` | Check a change with fixed rules | – |
+| `update_master_data` | Save a change together with its history | **yes – confirmed** |
 
 The person ID is never a tool argument; tools read it from the session. Invalid arguments get
 one correction round, a second invalid call aborts. Confirmed writes run in one transaction
-with an idempotency key and publish their audit event before the commit; if Kafka is down the
-write is refused (`errors.write_failed`).
+(`confirmed_write`): idempotency check, change and outbox events. A repeat changes nothing and
+is logged as `tool.execution.replayed`. A Kafka outage does not stop the write; if the outbox
+cannot be written, nothing is saved (`errors.write_failed`).
 
 ## Kafka topics and an event chain
 
@@ -217,7 +236,15 @@ customer.message.received → model.usage.recorded → intent.care_guidance.dete
 → tool.execution.completed → assistant.response.sent
 ```
 
-Events never contain message texts, prompts or benefit details.
+An address change adds `master_data.current.loaded` → `master_data.validation.completed`
+before the confirmation, and `master_data.change.requested` → `master_data.changed` after it.
+
+The API writes all events to `audit_outbox`; `outbox-worker` sends them to Kafka in order and
+at least once. Readers recognise duplicates by `event_id`.
+
+Events never contain message texts, prompts, benefit details, confirmation texts or master-data
+values. `master_data.changed` only carries a `change_id`; the values before and after are in
+`master_data_history`. More: [`docs/kafka/README.md`](docs/kafka/README.md).
 
 ## Testing
 
@@ -275,9 +302,15 @@ Rationale: [`docs/model_eval_results.md`](docs/model_eval_results.md).
   production deployment.
 - Deadline calculation counts **federal holidays only**; regional holidays are ignored.
 - **No OCR**: scanned PDFs without a text layer are rejected as unreadable.
-- **Phase-1 audit variant:** events are published to Kafka directly before the database
-  commit (no transactional outbox yet). A crash between publish and commit can leave an
-  event without a row.
+- **Outbox:** delivery is at least once, and exactly one `outbox-worker` may run. An event that
+  Kafka permanently rejects blocks the later ones. Published rows are never cleaned up, and
+  the outbox does not help if PostgreSQL is down.
+- **Master data:** the insurance status can be viewed but not changed in the chat, because it
+  needs proof. A simplified table derives the federal state from the postal code and only
+  knows a few areas.
+- **Privacy of earlier steps:** safety check and routing always use `PRIVATE_DATA`. If the
+  router sends an address message to the care flow by mistake, only known values are removed
+  from it.
 - Embedding cost of the ingest is logged; query embeddings are **not** counted per message.
 - Rate limiting and the double-click lock are **in-process** (single API instance).
 - The RAGAs test sets were generated by RAGAs and reviewed by the implementing agent; the
@@ -287,7 +320,8 @@ Rationale: [`docs/model_eval_results.md`](docs/model_eval_results.md).
 
 ## Improvement ideas (Phases 2–4)
 
-- Phase 2: confirmed profile memory, master-data changes with history, transactional outbox.
+- Phase 2 (remaining): confirmed profile memory. ChromaDB for profile facts follows with its
+  first reader in Phase 3.
 - Phase 3: appointment and hospital microservices, situational health guidance
   (`health_knowledge`).
 - Phase 4: hybrid search, tools as MCP server, English UI, more RAG evaluation (chunk sizes,
