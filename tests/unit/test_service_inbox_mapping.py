@@ -27,3 +27,9 @@ def test_only_saved_objection_drafts_map():
     assert inbox_kind(ev("document.saved", {"document_id": "D2", "kind": "other"})) is None
     assert inbox_kind(ev("objection.draft.created", {"reasons": 1})) is None
     assert inbox_kind(ev("assistant.response.sent", {})) is None
+
+
+def test_master_data_change_maps_to_history_entry():
+    event = ev("master_data.changed", {"change_id": "MD-1", "field": "address"})
+    assert inbox_kind(event) == ("master_data", "MD-1")
+    assert inbox_kind(ev("master_data.change.requested", {"field": "address"})) is None

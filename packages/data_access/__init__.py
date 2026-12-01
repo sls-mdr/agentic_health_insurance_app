@@ -14,6 +14,7 @@ from data_access.repositories import (
 from data_access.service_repository import (
     CallbackDetails,
     CockpitStats,
+    MasterDataDetails,
     PersonContact,
     ServiceRepository,
     inbox_kind,
@@ -24,5 +25,6 @@ __all__ = [
     "ConversationRepository", "ConversationRow", "DocumentRepository", "ProfileRepository",
     "MasterDataRepository", "OutboxEventPublisher", "OutboxRepository",
     "make_engine", "make_session_factory",
-    "CallbackDetails", "CockpitStats", "PersonContact", "ServiceRepository", "inbox_kind",
+    "CallbackDetails", "CockpitStats", "MasterDataDetails", "PersonContact", "ServiceRepository",
+    "inbox_kind",
 ]

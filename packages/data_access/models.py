@@ -219,14 +219,18 @@ class ServiceEventLog(Base):
     conversation_id: Mapped[str] = mapped_column(Text)
     use_case: Mapped[str | None] = mapped_column(Text, nullable=True)
     actor_type: Mapped[str] = mapped_column(Text)
+    correlation_id: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
+    causation_id: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ServiceInbox(Base):
-    """Work items for the service team: callbacks, security hints, objection drafts."""
+    """Work items for the service team: master-data changes, callbacks, security hints,
+    objection drafts."""
 
     __tablename__ = "service_inbox"
     event_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    kind: Mapped[str] = mapped_column(Text, index=True)  # callback | security | objection
+    # master_data | callback | security | objection
+    kind: Mapped[str] = mapped_column(Text, index=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     title: Mapped[str] = mapped_column(Text)
     event_type: Mapped[str] = mapped_column(Text)
