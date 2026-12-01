@@ -130,8 +130,8 @@ entry and both domain events.
 
 Cloud roles only ever receive the care slot values (filtered by `cloud_fields`) and text
 scrubbed of name, insurance number, birth date and phone. Benefit, diagnosis, notice and master
-data reach `PRIVATE_DATA` only. `private_message_ids` keeps messages of the master-data flow
-out of later cloud calls.
+data reach `PRIVATE_DATA` only. `care_message_ids` is an allow-list: cloud roles only see
+messages that were routed to care. Streets that a person moved away from stay masked, too.
 
 ## Events
 

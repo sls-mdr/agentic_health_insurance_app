@@ -142,8 +142,9 @@ the same lag.
 2. Chat: type `Meine Adresse ist jetzt Rosenweg 10, 04109 Leipzig.` and click **Bestätigen**.
    → "Ihre Änderung ist gespeichert: Adresse. …"
 3. Cockpit: no new card, but "Outbox: … Ereignisse warten" goes up (18 in the rehearsal).
-4. `make kafka-resume` → the outbox goes to 0 and the second card appears (in under a second in
-   the rehearsal, plus up to 3 seconds for the cockpit to refresh).
+4. `make kafka-resume` → the outbox goes to 0 and the second card appears. After a short pause
+   this takes a few seconds. After a long one (tested with 100 seconds) it can take up to a
+   minute, because `service-worker` may restart once. Keep talking; no action is needed.
 
 **Point at:** the success message in the chat, the outbox counter, and the second card with
 **Bisher: Rosenweg 8** and **Neu: Rosenweg 10**.
@@ -154,8 +155,13 @@ Ereignisse warten in derselben Datenbank, in der auch die Änderung gespeichert 
 **Say (after the resume):** „Nichts ist verloren, und die Reihenfolge stimmt. Im Fehlerfall kann
 ein Ereignis doppelt ankommen. Deshalb erkennen die Leser Duplikate an der `event_id`.“
 
-**If it fails:** **always run `make kafka-resume` first**, then wait up to a minute. If the
-outbox is empty but there is no card, run `make worker-start`.
+**If it fails:** **always run `make kafka-resume` first**, then wait up to a minute.
+Then restart the worker that is stuck. Both are safe: waiting events stay in PostgreSQL or
+Kafka, and readers skip duplicates.
+
+- The outbox stays above 0: `docker compose -f infra/compose/docker-compose.yml --env-file .env restart outbox-worker`
+- The outbox is 0, but there is no card: `docker compose -f infra/compose/docker-compose.yml --env-file .env restart service-worker`
+
 `docker compose … ps` may show Kafka as `unhealthy` for a few seconds after the resume. That is
 only the last health check from the pause.
 
@@ -193,8 +199,8 @@ direkte Aufruf richtig.“
 |---|---|
 | Anything odd after section 6 | **First `make kafka-resume`.** "is not paused" means Kafka is already running |
 | Kafbat UI hangs | Kafka is still paused: `make kafka-resume`, then reload the tab |
-| No new card | `make kafka-lag`. If the lag stays above 0: `make worker-start` |
-| Outbox stays above 0 | `make kafka-resume`, wait a minute, then `docker compose -f infra/compose/docker-compose.yml --env-file .env logs --tail 20 outbox-worker` |
+| No new card | `make kafka-lag`. If the lag stays above 0: `make worker-start`, or if it is already running: `docker compose -f infra/compose/docker-compose.yml --env-file .env restart service-worker` |
+| Outbox stays above 0 | `make kafka-resume`, wait a minute, then `docker compose -f infra/compose/docker-compose.yml --env-file .env restart outbox-worker` |
 | The assistant asks a question | Answer it briefly; only the confirmed change matters |
 | The assistant misunderstands you | Reload the chat and type the sentence exactly as written above |
 | The model is slow or down | Use your screenshots. Cards that already exist, Kafbat UI, `make kafka-lag` and `make kafka-replay` need no model |
@@ -285,7 +291,7 @@ Optional: select **Sabine Vorlage (notice_missing_remedy)** and the notice **N00
    - the three sections Informationen / Offene Fragen / Nächste Schritte with sources,
    - **Tool-Ergebnisse → Nächste Schritte (regelbasiert)**: rule output, not the model,
    - **Details**: `CLOUD_STANDARD` / `CLOUD_REASONING` calls received only the care situation
-     (no name, no insurance number, no messages from a master-data change).
+     (known names, numbers and streets are masked; messages from other flows are left out).
 5. Type: `Ja, ich hätte gern einen Rückruf zur Pflegeberatung.` → confirmation box with contact
    point, topic and masked phone. Click **Bestätigen** → "Ihr Rückruf ist angefragt."
 6. Cockpit: the card under **Offene Rückrufe** shows name, phone, topic, preferred time and

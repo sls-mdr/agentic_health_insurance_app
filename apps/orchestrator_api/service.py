@@ -41,6 +41,7 @@ STEP_LABELS: dict[str, str] = {
     "route_intent": "Anliegen wird erkannt",
     "benefit_history": "Leistungen werden abgefragt",
     "care_guidance": "Pflegeberatung",
+    "care_accept": "Pflegeanfrage angenommen",
     "care_collect": "Ihre Situation wird erfasst",
     "care_rag_answer": "Pflegewissen wird durchsucht",
     "care_offer": "Rückruf wird angeboten",

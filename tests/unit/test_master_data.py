@@ -20,6 +20,8 @@ G = MasterDataField.GENDER_ENTRY
     ({"city": "  "}, "incomplete", ["city"], None),
     ({"street": None, "postal_code": None}, "incomplete", ["street", "postal_code"], None),
     ({"street": "Rosenweg"}, "incomplete", ["house_number"], None),
+    ({"street": "8"}, "incomplete", ["street"], None),
+    ({"street": "8a"}, "incomplete", ["street"], None),
     ({"postal_code": "4109"}, "invalid", [], "postal_code_format"),
     ({"postal_code": "99999"}, "invalid", [], "postal_code_not_supported"),
 ])

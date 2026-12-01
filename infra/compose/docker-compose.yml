@@ -51,6 +51,8 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       # topics are created explicitly by the migration service
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # without this the log lives in /tmp and is lost when the container is recreated
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_HEAP_OPTS: -Xmx512m -Xms512m
     volumes: [kafkadata:/var/lib/kafka/data]
     healthcheck:

@@ -10,6 +10,7 @@ from domain import Intent
 from domain.master_data import MasterDataField
 from domain.texts import t
 from model_gateway import GatewayError, ModelRole
+from security.safety_rules import SafetyVerdict
 from tests.fakes import FakeKnowledgeStore
 from tests.support.graph_env import script_care_rag
 from tool_contracts import ToolError
@@ -170,6 +171,38 @@ async def test_address_stays_private_when_the_model_call_fails(graph_env):
     out = await graph_env.run(MOVE)
     assert out["answer"] == t("errors.model_unavailable") and out["pending"] is None
     assert "Rosenweg" not in await ask_about_care(graph_env)
+
+
+@pytest.mark.parametrize("outputs", [
+    [SafetyVerdict(crisis=False, injection=False, other_person_data=True, reason="x")],
+    [GatewayError("timeout")],
+    [RouteDecision(intent=Intent.UNCLEAR, confidence=0.3)],
+], ids=["blocked_by_safety", "router_failed", "unclear_intent"])
+async def test_address_outside_the_flow_never_reaches_cloud_models(graph_env, outputs):
+    graph_env.script(ModelRole.PRIVATE_DATA, outputs)
+    out = await graph_env.run("Rosenweg 8, 04109 Leipzig")
+    assert out["pending"] is None
+    sent = await ask_about_care(graph_env)
+    assert "Was ist Pflegeberatung?" in sent and "Rosenweg" not in sent
+
+
+async def test_old_address_stays_masked_after_a_change(graph_env):
+    script_care_rag(graph_env)
+    graph_env.deps.store = FakeKnowledgeStore()
+    graph_env.route_to(Intent.CARE_GUIDANCE)
+    await graph_env.run("Ich wohne in der Lindenstraße 4 und brauche Hilfe beim Waschen.")
+    out = await say(graph_env, MOVE, field="address", **NEW)
+    await graph_env.resume(out["pending"]["confirmation_id"], "approve")
+    sent = await ask_about_care(graph_env)
+    assert "[ADRESSE]" in sent and "Lindenstraße" not in sent
+
+
+async def test_house_number_reply_completes_the_street(graph_env):
+    out = await say(graph_env, "Ich wohne jetzt im Rosenweg, 04109 Leipzig.", field="address",
+                    street="Rosenweg", postal_code="04109", city="Leipzig")
+    assert "Hausnummer" in out["answer"]
+    out = await say(graph_env, "8", street="8")
+    assert out["pending"]["args"]["proposed"] == NEW
 
 
 async def test_invalid_tool_arguments_give_fixed_text(graph_env):

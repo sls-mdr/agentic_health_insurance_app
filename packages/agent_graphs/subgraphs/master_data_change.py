@@ -22,6 +22,7 @@ from domain.master_data import (
     ChangeCheck,
     MasterDataField,
     comparison_rows,
+    complete_street,
     field_label,
 )
 from domain.texts import t
@@ -41,14 +42,6 @@ class MasterDataExtraction(BaseModel):
     cancel: bool = False
 
 
-def mark_private(state: MainState) -> list[str]:
-    """IDs of messages that must never reach a cloud model, including the last one."""
-    ids = list(state.get("private_message_ids") or [])
-    last = next((m.id for m in reversed(state.get("messages", []))
-                 if isinstance(m, HumanMessage)), None)
-    return [*ids, last] if last and last not in ids else ids
-
-
 def merge_draft(draft: dict, found: MasterDataExtraction) -> dict:
     """Add what the person just wrote. A different field starts a new draft."""
     field = found.field
@@ -60,6 +53,8 @@ def merge_draft(draft: dict, found: MasterDataExtraction) -> dict:
         return {}
     old = draft.get("proposed", {}) if draft.get("field") == field.value else {}
     new = {k: v for k in SCHEMAS[field].model_fields if (v := getattr(found, k))}
+    if "street" in new:
+        new["street"] = complete_street(old.get("street"), new["street"])
     return {"field": field.value, "proposed": {**old, **new}}
 
 
@@ -75,9 +70,8 @@ async def _extract(state: MainState, turn: TurnContext, draft: dict) -> MasterDa
 
 async def master_data_collect(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     turn = runtime.context
-    # every way out keeps the privacy mark; the draft is dropped unless stated otherwise
+    # the draft is dropped unless stated otherwise
     base: dict = {"active_use_case": UseCase.MASTER_DATA_CHANGE.value,
-                  "private_message_ids": mark_private(state),
                   "master_data": {}, "awaiting_input": False}
     try:
         found = await _extract(state, turn, dict(state.get("master_data") or {}))

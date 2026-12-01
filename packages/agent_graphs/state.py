@@ -22,7 +22,7 @@ class MainState(TypedDict, total=False):
     care: dict
     notice: dict
     master_data: dict  # open draft: {"field", "proposed"} or empty
-    private_message_ids: list[str]  # messages that must never reach a cloud model
+    care_message_ids: list[str]  # the only messages that may reach a cloud model
     document_id: str | None
 
 

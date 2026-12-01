@@ -101,12 +101,18 @@ From the rehearsal on 1 December 2026 (shortened, fictional data):
 
 | Down | Keeps working | Waits | Afterwards |
 |---|---|---|---|
-| **Kafka** | Chat, including confirmed changes; the cockpit shows what it already has | Events wait in the outbox | `outbox-worker` publishes them in order |
+| **Kafka** | Chat, including confirmed changes; the cockpit shows what it already has | Events wait in the outbox | `outbox-worker` publishes them in order. After a long outage `service-worker` may restart once (Docker does this) and then catches up |
 | **outbox-worker** | Chat, Kafka and all readers | Events wait in the outbox | It continues with the oldest event |
 | **service-worker** | Chat, outbox and Kafka | Events wait in Kafka (lag) | It continues from its last offset |
 | **Service cockpit** | Everything else | Nothing; only the view is missing | It shows the current work list |
 | **API** | Workers and cockpit | New chat messages are not possible | A confirmation that was not saved changed nothing |
 | **PostgreSQL** | Kafka and Kafbat UI | Chat, cockpit and both workers cannot work | Workers restart and catch up. The outbox does **not** help here |
+
+Tested with Kafka paused for 100 seconds, which is longer than aiokafka's request timeout of
+40 seconds (`tests/integration/test_long_kafka_outage.py`).
+
+Kafka's log is in the Docker volume `kafkadata`, so it survives when the container is recreated
+(`make down` and `make up`). It does not survive if the volume is deleted.
 
 Catching up only works while Kafka still keeps the events. We set no retention, so Kafka's
 default of seven days applies.

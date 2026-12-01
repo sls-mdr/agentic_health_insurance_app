@@ -36,6 +36,10 @@ class ProfileRepository:
             .order_by(m.Address.valid_from.desc())
             .limit(1)
         )
+        previous = await self._s.scalars(
+            select(m.Address.street)
+            .where(m.Address.person_id == person_id, m.Address.kind == "home",
+                   m.Address.valid_to.is_not(None)))
         return InsuredProfile(
             id=person.id, first_name=person.first_name, last_name=person.last_name,
             birth_date=person.birth_date, insurance_number=person.insurance_number,
@@ -44,6 +48,7 @@ class ProfileRepository:
             home_city=home.city if home else "",
             region=home.region if home else "",
             home_street=home.street if home else "",
+            previous_streets=sorted(set(previous)),
         )
 
 

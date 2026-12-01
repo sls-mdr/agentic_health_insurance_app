@@ -18,6 +18,9 @@ master-data transactions and a short Kafka outage. It needs no model. **It pause
 few seconds, so never run it during a presentation.** The e2e tests pause Kafka too. Both always
 resume it, unless the process is killed; then run `make kafka-resume`.
 
+`test_long_kafka_outage.py` pauses Kafka for 100 seconds and checks that both workers recover. It
+runs with `make test-int`, not with `make demo-check`.
+
 `test_master_data_e2e.py` changes Max's address back through the chat. Both changes stay in the
 history and in the cockpit until `make reset-demo`.
 

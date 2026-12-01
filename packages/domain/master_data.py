@@ -54,6 +54,7 @@ _REGIONS = {
 }
 _REGION_BY_PREFIX = {prefix: region for region, ps in _REGIONS.items() for prefix in ps}
 _HOUSE_NUMBER = re.compile(r"\d+\s?[a-zA-Z]?([-/]\d+\s?[a-zA-Z]?)?$")
+_STREET_NAME = re.compile(r"[^\W\d_]{2,}")  # at least two letters in a row
 
 
 class ChangeCheck(BaseModel):
@@ -73,7 +74,16 @@ def _clean(value: str | None) -> str:
     return " ".join((value or "").split())
 
 
+def complete_street(old: str | None, new: str) -> str:
+    """'Rosenweg' followed by the reply '8' means 'Rosenweg 8', not a street called '8'."""
+    if old and not _HOUSE_NUMBER.search(old) and _HOUSE_NUMBER.fullmatch(_clean(new)):
+        return f"{_clean(old)} {_clean(new)}"
+    return new
+
+
 def _address_problem(value: dict[str, str]) -> dict | None:
+    if not _STREET_NAME.search(value["street"]):
+        return {"status": "incomplete", "missing": ["street"]}
     if not _HOUSE_NUMBER.search(value["street"]):
         return {"status": "incomplete", "missing": ["house_number"]}
     if not re.fullmatch(r"[0-9]{5}", value["postal_code"]):

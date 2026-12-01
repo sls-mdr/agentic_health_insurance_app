@@ -24,6 +24,7 @@ class InsuredProfile(BaseModel):
     home_city: str
     region: str
     home_street: str = ""
+    previous_streets: list[str] = []  # ended home addresses, still masked for cloud roles
 
 
 class BenefitItem(BaseModel):

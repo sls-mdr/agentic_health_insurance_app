@@ -35,8 +35,8 @@ def _scrub_person(text: str, p: InsuredProfile) -> str:
     out = _sub(out, p.insurance_number, "[VERSICHERTENNUMMER]")
     for fmt in ("%d.%m.%Y", "%Y-%m-%d"):
         out = _sub(out, p.birth_date.strftime(fmt), "[GEBURTSDATUM]")
-    if p.home_street:
-        out = _sub(out, p.home_street, "[ADRESSE]")
+    for street in (p.home_street, *p.previous_streets):
+        out = _sub(out, street, "[ADRESSE]")
     return _sub(out, p.phone, "[TELEFON]")
 
 
