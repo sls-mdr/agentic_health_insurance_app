@@ -24,7 +24,8 @@ EVENT_TOPICS: dict[str, Topic] = {
     **_map(
         Topic.AGENT_DECISIONS,
         "intent.benefit_history.detected", "intent.notice_objection.detected",
-        "intent.care_guidance.detected", "intent.later_phase.detected",
+        "intent.care_guidance.detected", "intent.master_data_change.detected",
+        "intent.later_phase.detected",
         "intent.unclear.detected", "model.usage.recorded",
         "model.private.response.created", "rag.query.rewritten",
         "rag.retrieval.completed", "rag.context.graded", "rag.answer.created",

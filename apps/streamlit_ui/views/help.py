@@ -3,7 +3,7 @@ from pydantic import BaseModel
 
 from domain.texts import t
 
-USE_CASES = ("benefit_history", "notice_objection", "care_guidance")
+USE_CASES = ("benefit_history", "notice_objection", "care_guidance", "master_data_change")
 
 
 class HelpEntry(BaseModel):

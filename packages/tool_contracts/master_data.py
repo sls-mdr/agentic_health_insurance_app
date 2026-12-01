@@ -43,14 +43,14 @@ GET_INSURED_PROFILE_SPEC = ToolSpec(
     input_model=GetInsuredProfileInput, output_model=MasterDataView,
     use_cases=_USE_CASES, data_classification="personal", has_side_effect=False, timeout_s=10,
     error_codes=frozenset({"invalid_arguments", "unknown_person", "timeout"}),
-    idempotent=True)
+    idempotent=True, display="table")
 
 VALIDATE_MASTER_DATA_SPEC = ToolSpec(
     name="validate_master_data_change", purpose="Prüft eine gewünschte Stammdatenänderung.",
     input_model=ValidateMasterDataInput, output_model=ChangeCheck,
     use_cases=_USE_CASES, data_classification="personal", has_side_effect=False, timeout_s=10,
     error_codes=frozenset({"invalid_arguments", "unknown_person", "timeout"}),
-    idempotent=True)
+    idempotent=True, display="table")
 
 UPDATE_MASTER_DATA_SPEC = ToolSpec(
     name="update_master_data", purpose="Stammdaten ändern",
@@ -59,4 +59,4 @@ UPDATE_MASTER_DATA_SPEC = ToolSpec(
     error_codes=frozenset({"invalid_arguments", "unknown_person", "stale_value",
                            "invalid_change", "confirmation_required", "audit_unavailable",
                            "write_failed", "timeout"}),
-    idempotent=True)
+    idempotent=True, display="table")

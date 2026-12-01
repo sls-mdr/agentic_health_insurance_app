@@ -33,6 +33,7 @@ TEMPLATES: dict[str, str] = {
     "intent.benefit_history.detected": "Anliegen erkannt: Leistungsübersicht",
     "intent.notice_objection.detected": "Anliegen erkannt: Bescheid und Widerspruch",
     "intent.care_guidance.detected": "Anliegen erkannt: Pflegeberatung",
+    "intent.master_data_change.detected": "Anliegen erkannt: Stammdaten ändern",
     "intent.later_phase.detected": "Anliegen erkannt: noch nicht verfügbar",
     "intent.unclear.detected": "Anliegen unklar",
     "model.usage.recorded": "Modellaufruf: {purpose} mit {model} ({prompt_tokens} + "

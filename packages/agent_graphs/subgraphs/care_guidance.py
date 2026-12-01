@@ -51,8 +51,11 @@ class CareExtraction(BaseModel):
 
 def flow_text(state: MainState, profile: InsuredProfile,
               related: list[InsuredProfile] | None = None) -> str:
-    """The person's messages of this conversation (last turns), scrubbed for cloud roles."""
-    users = [m for m in state.get("messages", []) if isinstance(m, HumanMessage)]
+    """The person's messages of this conversation (last turns), scrubbed for cloud roles.
+    Messages of the master-data flow are left out: scrubbing cannot know new values."""
+    private = set(state.get("private_message_ids") or [])
+    users = [m for m in state.get("messages", [])
+             if isinstance(m, HumanMessage) and m.id not in private]
     return "\n".join(f"- {wrap_user(scrub_text(str(m.content), profile, related or []))}"
                      for m in users[-HISTORY_TURNS:])
 

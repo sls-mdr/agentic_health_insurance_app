@@ -50,6 +50,8 @@ STEP_LABELS: dict[str, str] = {
     "notice_after_review": "Ihre Angaben werden übernommen",
     "collect_reasons": "Ihre Gründe werden erfasst",
     "notice_after_save": "Entwurf wird abgelegt",
+    "master_data_change": "Stammdaten",
+    "master_data_collect": "Ihre Stammdaten werden geprüft",
     "answer_with_tools": "Leistungsdaten werden ausgewertet",
     "benefit_empty_check": "Ergebnis wird geprüft",
     "fallback": "Antwort wird vorbereitet",

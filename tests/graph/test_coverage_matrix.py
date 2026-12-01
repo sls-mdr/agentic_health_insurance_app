@@ -48,6 +48,19 @@ COVERAGE: dict[str, dict[str, str]] = {
         "timeout": G + "test_coverage_gaps.py::test_notice_extraction_timeout",
         "crisis": G + "test_coverage_gaps.py::test_crisis_mid_notice_flow_short_circuits",
     },
+    "master_data_change": {
+        "route": G + "test_master_data_change.py::test_comparison_then_confirmed_change",
+        "clarification": G + "test_master_data_change.py::test_missing_part_is_named_and_completed",
+        "interrupt_before_effect": G + "test_master_data_change.py::"
+                                       "test_comparison_then_confirmed_change",
+        "resume_after_confirm": G + "test_master_data_change.py::"
+                                    "test_comparison_then_confirmed_change",
+        "abort_after_reject": G + "test_master_data_change.py::test_rejected_draft_is_not_reused",
+        "invalid_tool_call": G + "test_master_data_change.py::"
+                                 "test_invalid_tool_arguments_give_fixed_text",
+        "timeout": G + "test_master_data_change.py::test_tool_timeout_gives_fixed_text",
+        "crisis": G + "test_master_data_change.py::test_crisis_mid_change_short_circuits",
+    },
     "rag": {
         "route": "n/a: called by the use-case subgraphs, not routed",
         "clarification": G + "test_rag_graph.py::test_followup_is_contextualized_and_translated",

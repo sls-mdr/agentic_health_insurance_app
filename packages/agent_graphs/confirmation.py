@@ -8,6 +8,7 @@ from langgraph.types import interrupt
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
 from agent_graphs.tool_agent import PendingAction, tool_context
+from domain.master_data import MasterDataField, field_label
 from domain.texts import t
 
 
@@ -15,7 +16,8 @@ async def prepare_confirmation(state: MainState, runtime: Runtime[TurnContext]) 
     pending = PendingAction.model_validate(state["pending"])
     event = await runtime.context.emit(
         "action.confirmation.requested",
-        {"kind": pending.kind, "tool_name": pending.tool_name, "summary": pending.summary},
+        # never the summary: it is free text for the person and may contain personal data
+        {"kind": pending.kind, "tool_name": pending.tool_name},
         actor_type="agent", data_classification="internal",
         confirmation_reference=pending.confirmation_id, tool_name=pending.tool_name)
     pending.requested_event_id = event.event_id
@@ -64,6 +66,8 @@ _SUCCESS_TEXT = {
     "create_objection_draft": lambda facts: t("notice.saved"),
     "request_callback": lambda facts: t("care.callback_done",
                                         name=facts.get("contact_point_name", "")),
+    "update_master_data": lambda facts: t("master_data.changed",
+                                          field=field_label(MasterDataField(facts["field"]))),
 }
 
 
@@ -74,6 +78,8 @@ def result_text(result) -> str:
         return make(result.facts) if make else t("confirm.done")
     if result.error_code in ("audit_unavailable", "write_failed"):
         return t("errors.write_failed")
+    if result.error_code == "stale_value":
+        return t("master_data.stale")
     return t("errors.tool_failed")
 
 
