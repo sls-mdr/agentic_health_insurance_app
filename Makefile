@@ -1,7 +1,7 @@
 COMPOSE = docker compose -f infra/compose/docker-compose.yml --env-file .env
 
 .PHONY: up down logs test test-int e2e lint reset-demo demo-check worker-stop worker-start \
-	kafka-pause kafka-resume kafka-lag kafka-replay
+	kafka-pause kafka-resume kafka-lag kafka-replay db-demo
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -42,3 +42,7 @@ kafka-replay:
 		--bootstrap-server localhost:9092 --topic domain-events --from-beginning \
 		--group replay-demo-$$(date +%s) --timeout-ms 8000 \
 		--property print.key=true --property print.headers=true
+# lists all tables and runs the SELECT from docs/postgres/demo.sql; read-only session
+db-demo:
+	@$(COMPOSE) exec -T -e PGOPTIONS='-c default_transaction_read_only=on' postgres \
+		psql -X -e -U kk -d kk -v ON_ERROR_STOP=1 -P pager=off < docs/postgres/demo.sql

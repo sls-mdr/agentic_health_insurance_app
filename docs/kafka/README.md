@@ -5,6 +5,7 @@
 | What | Where |
 |---|---|
 | Talk script with live demo | [`../demo_script.md`](../demo_script.md) |
+| PostgreSQL demo (ERM, tables, SELECT) | [`../postgres/demo_postgres.md`](../postgres/demo_postgres.md) |
 | Slides (PDF) | [`Kafka im KK-Assistenten.pdf`](Kafka%20im%20KK-Assistenten.pdf) |
 | Slides (source) | https://claude.ai/artifact/4LskURvzXATJumjwAwh9rE |
 | Specification (chapter 6: Kafka, story 7: master data) | [specification](../krankenkassenapp_prototyp_gesamtspezifikation_v2.md) |

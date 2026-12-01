@@ -126,6 +126,7 @@ make kafka-lag    # how many events the service worker still has to read
 make worker-stop  # stop the service worker (make worker-start)
 make kafka-pause  # simulate a Kafka outage (make kafka-resume)
 make kafka-replay # a new consumer group reads domain-events from the start
+make db-demo      # list the database tables and run the demo SELECT (read-only)
 make down         # stop the stack
 ```
 
@@ -153,7 +154,8 @@ unchanged chunks.
 
 P008–P050 are generated (fixed seed): households, home and work addresses, 0–30 benefits each.
 The Kafka talk (8 or 16 minutes) and demos of all use cases:
-[`docs/demo_script.md`](docs/demo_script.md).
+[`docs/demo_script.md`](docs/demo_script.md). Tables, ERM and a SELECT:
+[`docs/postgres/demo_postgres.md`](docs/postgres/demo_postgres.md).
 
 ## Model roles and privacy route
 

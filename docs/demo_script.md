@@ -261,6 +261,9 @@ oder der Betrieb den Aufwand nicht trägt.“
 
 ## Appendix: the other use cases
 
+The optional [PostgreSQL demo](postgres/demo_postgres.md) (about 3 minutes, `make db-demo`) shows
+the tables behind the address change.
+
 Not part of the Kafka talk. Sidebar: profile selection, notice selection and upload, help with
 example sentences, costs. The disclaimer at the bottom says that all data is fictional.
 
