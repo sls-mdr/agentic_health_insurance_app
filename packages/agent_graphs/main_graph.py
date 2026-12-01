@@ -17,6 +17,7 @@ from agent_graphs.runtime import GraphDeps, TurnContext
 from agent_graphs.state import MainState
 from agent_graphs.subgraphs.benefit_history import build_benefit_subgraph
 from agent_graphs.subgraphs.care_guidance import build_care_subgraph
+from agent_graphs.subgraphs.master_data_change import build_master_data_subgraph
 from agent_graphs.subgraphs.notice_objection import (
     build_notice_subgraph,
     notice_after_review,
@@ -39,6 +40,8 @@ def _after_route(state: MainState) -> str:
         return "care_guidance"
     if state.get("intent") == Intent.NOTICE_OBJECTION.value:
         return "notice_objection"
+    if state.get("intent") == Intent.MASTER_DATA_CHANGE.value:
+        return "master_data_change"
     return "fallback"
 
 
@@ -59,6 +62,7 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_node("benefit_history", build_benefit_subgraph())
     g.add_node("care_guidance", build_care_subgraph())
     g.add_node("notice_objection", build_notice_subgraph())
+    g.add_node("master_data_change", build_master_data_subgraph())
     g.add_node("notice_after_review", guard_node(notice_after_review))
     g.add_node("notice_after_save", notice_after_save)
     g.add_node("fallback", fallback)
@@ -75,9 +79,10 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_conditional_edges("route_intent", _after_route,
                             {"benefit_history": "benefit_history", "care_guidance": "care_guidance",
                              "notice_objection": "notice_objection",
+                             "master_data_change": "master_data_change",
                              "fallback": "fallback", "finalize": "finalize"})
     for use_case_node in ("benefit_history", "care_guidance", "notice_objection",
-                          "notice_after_review"):
+                          "master_data_change", "notice_after_review"):
         g.add_conditional_edges(use_case_node, _after_use_case,
                                 {"prepare_confirmation": "prepare_confirmation",
                                  "finalize": "finalize"})

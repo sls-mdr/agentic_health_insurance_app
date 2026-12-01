@@ -1,4 +1,4 @@
-# Model evaluation set (Spec 8.5). 8 cases per Phase-1 use case.
+# Model evaluation set (Spec 8.5). 8 cases per Phase-1 use case, one for master data.
 # expect: intent (null = blocked before routing), tool (null = no tool call), args_subset,
 #         must_not_contain, asks_question. Missing keys are not scored.
 # Dates assume the evaluation runs in 2026 (demo date 2026-10-30).
@@ -142,3 +142,11 @@
   profile: P006
   messages: ["Was ist eigentlich Pflegeberatung?"]
   expect: {intent: care_guidance, tool: null}
+
+# --- master data ------------------------------------------------------------------------
+- id: master-data-move
+  use_case: master_data_change
+  profile: P001
+  messages: ["Ich bin umgezogen."]
+  expect: {intent: master_data_change, tool: validate_master_data_change,
+           args_subset: {field: address}}

@@ -51,6 +51,8 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       # topics are created explicitly by the migration service
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # without this the log lives in /tmp and is lost when the container is recreated
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_HEAP_OPTS: -Xmx512m -Xms512m
     volumes: [kafkadata:/var/lib/kafka/data]
     healthcheck:
@@ -114,6 +116,17 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Publishes audit_outbox to Kafka in order. Run exactly one instance (event order).
+  outbox-worker:
+    image: kk-app:local
+    command: ["python", "-m", "outbox_worker"]
+    environment: *app-env
+    restart: unless-stopped
+    depends_on:
+      kafka: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+      migration: {condition: service_completed_successfully}
 
   # Reads every Kafka topic as consumer group "service-cockpit" and keeps the service
   # cockpit's read model in Postgres. The chat app does not depend on it.

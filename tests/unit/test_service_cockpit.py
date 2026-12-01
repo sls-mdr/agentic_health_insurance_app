@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from data_access import CallbackDetails, CockpitStats, PersonContact
+from data_access import CallbackDetails, CockpitStats, MasterDataDetails, PersonContact
+from domain.master_data import MasterDataField
 from service_cockpit.data import InboxItem, LogItem
 from tests.unit.test_streamlit_app import block_keys
 
@@ -22,7 +23,11 @@ def item(event_id: str, kind: str, event_type: str, title: str, ref_id=None,
 
 
 class FakeData:
-    def __init__(self, inbox=(), details=None, contacts=None, log=()):
+    def __init__(self, inbox=(), details=None, contacts=None, log=(), changes=None,
+                 trails=None, outbox_pending=0):
+        self.changes = changes or {}
+        self.trails = trails or {}
+        self.outbox_pending = outbox_pending
         self.items = list(inbox)
         self.details = details or {}
         self.contacts = contacts or {}
@@ -33,6 +38,8 @@ class FakeData:
         return CockpitStats(open_callbacks=sum(i.kind == "callback" for i in self.items),
                             security=sum(i.kind == "security" for i in self.items),
                             objections=sum(i.kind == "objection" for i in self.items),
+                            master_data=sum(i.kind == "master_data" for i in self.items),
+                            outbox_pending=self.outbox_pending,
                             log_entries=len(self.log), last_occurred_at=NOW if self.log else None)
 
     def inbox(self, kind, status="open"):
@@ -46,6 +53,12 @@ class FakeData:
 
     def person_contact(self, person_id):
         return self.contacts.get(person_id)
+
+    def master_data_details(self, change_id):
+        return self.changes.get(change_id)
+
+    def trail(self, event_id):
+        return self.trails.get(event_id, [])
 
     def mark_done(self, event_id):
         self.done.append(event_id)
@@ -123,3 +136,54 @@ def test_user_text_cannot_inject_markdown(monkeypatch):
     at = run_with(monkeypatch, FakeData([CALLBACK], details={"CB-1": details}))
     text = text_of(at)
     assert "![x](http" not in text and "**laut**" not in text
+
+
+CHANGE = item("e9", "master_data", "master_data.changed",
+              "Stammdaten geändert: Adresse · Vorgang MD-1", ref_id="MD-1", person="P001")
+DETAILS_MD = MasterDataDetails(
+    name="Max Beispiel", field=MasterDataField.ADDRESS, changed_at=NOW,
+    before={"street": "Lindenstraße 4", "postal_code": "10115", "city": "Berlin"},
+    after={"street": "Rosenweg 8", "postal_code": "04109", "city": "Leipzig"})
+TRAIL = [LogItem(event_id=f"t{i}", occurred_at=NOW, event_type=event_type, topic=topic,
+                 summary=f"Schritt {i}", conversation_id="conv-e9", use_case=None,
+                 actor_type="tool", correlation_id="corr")
+         for i, (event_type, topic) in enumerate([
+             ("customer.message.received", "customer-interactions"),
+             ("action.confirmation.granted", "customer-interactions"),
+             ("master_data.changed", "domain-events")])]
+
+
+def test_change_card_shows_before_after_and_trail(monkeypatch):
+    at = run_with(monkeypatch, FakeData([CHANGE], changes={"MD-1": DETAILS_MD},
+                                        trails={"e9": TRAIL}))
+    assert not at.exception
+    table = at.table[0].value.to_string()
+    assert "Lindenstraße 4" in table and "Rosenweg 8" in table
+    text = text_of(at)
+    assert "Max Beispiel" in text and "change-e9" in block_keys(at.main)
+    steps = [text.index(f"`{e.event_type}`") for e in TRAIL]
+    assert steps == sorted(steps)
+
+
+def test_change_can_be_marked_done(monkeypatch):
+    data = FakeData([CHANGE], changes={"MD-1": DETAILS_MD})
+    at = run_with(monkeypatch, data)
+    next(b for b in at.button if b.label == "Erledigt").click().run()
+    assert not at.exception and data.done == ["e9"]
+
+
+def test_change_without_history_shows_loading(monkeypatch):
+    at = run_with(monkeypatch, FakeData([CHANGE]))
+    assert not at.exception and "Details werden geladen" in text_of(at)
+
+
+def test_address_cannot_inject_markdown(monkeypatch):
+    bad = DETAILS_MD.model_copy(update={
+        "after": DETAILS_MD.after | {"city": "![x](http://evil.example/p.png)"}})
+    at = run_with(monkeypatch, FakeData([CHANGE], changes={"MD-1": bad}))
+    assert not at.exception and "![x](http" not in at.table[0].value.to_string()
+
+
+def test_tech_box_shows_waiting_outbox_events(monkeypatch):
+    at = run_with(monkeypatch, FakeData(outbox_pending=7))
+    assert "Outbox: 7 Ereignisse warten" in text_of(at)

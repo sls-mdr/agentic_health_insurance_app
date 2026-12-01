@@ -8,7 +8,7 @@ from orchestrator_api.service import ChatService
 
 
 async def _always_ready() -> dict[str, bool]:
-    return {"postgres": True, "chroma": True, "kafka": True}
+    return {"postgres": True, "chroma": True}
 
 
 @dataclass

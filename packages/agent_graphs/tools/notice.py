@@ -1,15 +1,17 @@
 from uuid import uuid4
 
 from langchain_core.messages import HumanMessage, SystemMessage
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from agent_graphs.prompts import NOTICE_EXTRACT
+from agent_graphs.tools.confirmed_write import WriteEvent, confirmed_write
 from data_access import CaseRepository, DocumentRepository
 from data_access.models import Case, Document
 from domain import UseCase
 from domain.deadlines import DeadlineInput, DeadlineResult, calculate_deadline
 from domain.documents import MIN_TEXT_CHARS
 from domain.notice import NoticeContent
-from event_contracts import EventPublishError, emit
+from event_contracts import emit
 from model_gateway import GatewayError
 from model_gateway.policy import role_for
 from rag.models import Source
@@ -59,37 +61,33 @@ async def search_legal_knowledge_impl(args: SearchKnowledgeInput,
 
 async def create_objection_draft_impl(args: CreateObjectionInput,
                                       ctx: ToolCallContext) -> SavedObjection:
-    """One transaction: idempotency check, document + case, audit event, commit.
-    The audit event is published before the commit; without it the save rolls back."""
-    key = ctx.idempotency_key or uuid4().hex
-    async with ctx.session_factory() as s:
-        async with s.begin():
-            documents = DocumentRepository(s)
-            existing = await documents.find_by_key(key)
-            if existing is not None:
-                case = await CaseRepository(s).for_document(existing.id)
-                return SavedObjection(document_id=existing.id,
-                                      case_id=case.id if case else "", status="already_saved")
-            if await documents.get(ctx.insured_person_id, args.notice_document_id) is None:
-                raise ToolError("not_found")
-            doc_id = f"OD-{uuid4().hex[:10]}"
-            await documents.add(Document(
-                id=doc_id, person_id=ctx.insured_person_id, kind="objection_draft",
-                title=args.draft.title, content_text=args.draft.body_markdown,
-                source="generated", idempotency_key=key,
-                metadata_={"notice_document_id": args.notice_document_id,
-                           "reasons": len(args.draft.reasons)}))
-            case_id = f"CASE-{uuid4().hex[:10]}"
-            await CaseRepository(s).add(Case(id=case_id, person_id=ctx.insured_person_id,
-                                             kind="objection", status="draft",
-                                             document_id=doc_id, idempotency_key=key))
-            try:
-                await emit(ctx.events, ctx.publisher, "document.saved",
-                           {"document_id": doc_id, "case_id": case_id,
-                            "kind": "objection_draft"},
-                           actor_type="tool", data_classification="internal", required=True,
-                           tool_name="create_objection_draft", idempotency_key=key,
-                           confirmation_reference=ctx.idempotency_key)
-            except EventPublishError as exc:
-                raise ToolError("audit_unavailable") from exc
-    return SavedObjection(document_id=doc_id, case_id=case_id, status="saved")
+    """Document, case and document.saved are saved together or not at all."""
+
+    async def find(s: AsyncSession, key: str) -> SavedObjection | None:
+        existing = await DocumentRepository(s).find_by_key(key)
+        if existing is None:
+            return None
+        case = await CaseRepository(s).for_document(existing.id)
+        return SavedObjection(document_id=existing.id, case_id=case.id if case else "",
+                              status="already_saved")
+
+    async def write(s: AsyncSession, key: str) -> tuple[SavedObjection, list[WriteEvent]]:
+        documents = DocumentRepository(s)
+        if await documents.get(ctx.insured_person_id, args.notice_document_id) is None:
+            raise ToolError("not_found")
+        doc_id = f"OD-{uuid4().hex[:10]}"
+        await documents.add(Document(
+            id=doc_id, person_id=ctx.insured_person_id, kind="objection_draft",
+            title=args.draft.title, content_text=args.draft.body_markdown,
+            source="generated", idempotency_key=key,
+            metadata_={"notice_document_id": args.notice_document_id,
+                       "reasons": len(args.draft.reasons)}))
+        case_id = f"CASE-{uuid4().hex[:10]}"
+        await CaseRepository(s).add(Case(id=case_id, person_id=ctx.insured_person_id,
+                                         kind="objection", status="draft",
+                                         document_id=doc_id, idempotency_key=key))
+        output = SavedObjection(document_id=doc_id, case_id=case_id, status="saved")
+        return output, [WriteEvent("document.saved", {
+            "document_id": doc_id, "case_id": case_id, "kind": "objection_draft"}, "internal")]
+
+    return await confirmed_write(ctx, "create_objection_draft", find, write)

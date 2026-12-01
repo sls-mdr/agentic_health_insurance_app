@@ -21,6 +21,8 @@ class MainState(TypedDict, total=False):
     blocked: bool
     care: dict
     notice: dict
+    master_data: dict  # open draft: {"field", "proposed"} or empty
+    care_message_ids: list[str]  # the only messages that may reach a cloud model
     document_id: str | None
 
 

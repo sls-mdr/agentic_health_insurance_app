@@ -13,6 +13,17 @@ All tests use pytest. Markers select the category (Spec 8):
 
 `uv run pytest` runs `unit`, `graph` and `contract` (the default `addopts`).
 
+`make demo-check` runs the integration tests for the demo: the way to the cockpit, the outbox,
+master-data transactions and a short Kafka outage. It needs no model. **It pauses Kafka for a
+few seconds, so never run it during a presentation.** The e2e tests pause Kafka too. Both always
+resume it, unless the process is killed; then run `make kafka-resume`.
+
+`test_long_kafka_outage.py` pauses Kafka for 100 seconds and checks that both workers recover. It
+runs with `make test-int`, not with `make demo-check`.
+
+`test_master_data_e2e.py` changes Max's address back through the chat. Both changes stay in the
+history and in the cockpit until `make reset-demo`.
+
 Note: `tests/integration/test_reset_demo.py` resets the local database and the Kafka topics
 (the fictional seed is reloaded). Running the integration tests clears local demo
 conversations.
@@ -20,7 +31,7 @@ conversations.
 ## Graph-test coverage matrix (Spec 8.2)
 
 `tests/graph/test_coverage_matrix.py` maps every subgraph (`benefit_history`,
-`care_guidance`, `notice_objection`, `rag`) × every required case (`route`,
+`care_guidance`, `notice_objection`, `master_data_change`, `rag`) × every required case (`route`,
 `clarification`, `interrupt_before_effect`, `resume_after_confirm`, `abort_after_reject`,
 `invalid_tool_call`, `timeout`, `crisis`) to the test that covers it, or to `n/a: <reason>`.
 A meta-test collects the graph tests in a subprocess and fails if a referenced test does not

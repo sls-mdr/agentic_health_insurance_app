@@ -1,5 +1,5 @@
 import asyncio
-from typing import Protocol
+from typing import Any, Protocol
 
 from aiokafka import AIOKafkaProducer
 from aiokafka.errors import KafkaError
@@ -26,13 +26,22 @@ class EventPublisher(Protocol):
     async def publish(self, event: EventEnvelope) -> None: ...
 
 
+class TransactionalEventPublisher(EventPublisher, Protocol):
+    """A publisher that can also take part in the caller's database transaction."""
+
+    def within(self, session: Any) -> EventPublisher: ...
+
+
 class KafkaEventPublisher:
-    def __init__(self, bootstrap: str) -> None:
+    """Sends to Kafka. With send_timeout_s=None only Kafka's own request timeout applies."""
+
+    def __init__(self, bootstrap: str, send_timeout_s: float | None = SEND_TIMEOUT_S) -> None:
         self._bootstrap = bootstrap
+        self._send_timeout_s = send_timeout_s
         self._producer: AIOKafkaProducer | None = None
 
     async def start(self) -> None:
-        self._producer = AIOKafkaProducer(bootstrap_servers=self._bootstrap)
+        self._producer = AIOKafkaProducer(bootstrap_servers=self._bootstrap, acks="all")
         await self._producer.start()
 
     async def stop(self) -> None:
@@ -51,7 +60,7 @@ class KafkaEventPublisher:
                     key=event.conversation_id.encode(),
                     headers=kafka_headers(event),
                 ),
-                timeout=SEND_TIMEOUT_S,
+                timeout=self._send_timeout_s,
             )
         except (KafkaError, TimeoutError) as exc:
             raise EventPublishError(f"{type(exc).__name__}: {exc}") from exc
@@ -61,6 +70,9 @@ class InMemoryEventPublisher:
     def __init__(self) -> None:
         self.events: list[EventEnvelope] = []
         self.fail = False
+
+    def within(self, session: Any) -> EventPublisher:
+        return self
 
     async def publish(self, event: EventEnvelope) -> None:
         if self.fail:

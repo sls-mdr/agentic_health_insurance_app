@@ -51,10 +51,22 @@ class CareExtraction(BaseModel):
 
 def flow_text(state: MainState, profile: InsuredProfile,
               related: list[InsuredProfile] | None = None) -> str:
-    """The person's messages of this conversation (last turns), scrubbed for cloud roles."""
-    users = [m for m in state.get("messages", []) if isinstance(m, HumanMessage)]
+    """The person's messages of this conversation (last turns), scrubbed for cloud roles.
+    Only messages the care flow accepted: others (master data, blocked or unrouted ones) may
+    hold personal data that scrubbing cannot know, such as a new address."""
+    accepted = set(state.get("care_message_ids") or [])
+    users = [m for m in state.get("messages", [])
+             if isinstance(m, HumanMessage) and m.id in accepted]
     return "\n".join(f"- {wrap_user(scrub_text(str(m.content), profile, related or []))}"
                      for m in users[-HISTORY_TURNS:])
+
+
+async def care_accept(state: MainState) -> dict:
+    """Record the message routed to care. Its own step, so it also counts if care_collect
+    fails."""
+    last = next(m.id for m in reversed(state["messages"]) if isinstance(m, HumanMessage))
+    ids = list(state.get("care_message_ids") or [])
+    return {"care_message_ids": ids if last in ids else [*ids, last]}
 
 
 async def care_collect(state: MainState, runtime: Runtime[TurnContext]) -> dict:
@@ -206,12 +218,14 @@ def _entry(state: MainState) -> str:
 
 def build_care_subgraph():
     g = StateGraph(MainState, context_schema=TurnContext)
+    g.add_node("care_accept", care_accept)
     g.add_node("care_collect", guard_node(care_collect))
     g.add_node("care_rag_answer", guard_node(care_rag_answer))
     g.add_node("care_offer", care_offer)
     g.add_node("care_callback", guard_node(care_callback))
     g.add_conditional_edges(START, _entry, {"callback": "care_callback",
-                                            "collect": "care_collect"})
+                                            "collect": "care_accept"})
+    g.add_edge("care_accept", "care_collect")
     g.add_edge("care_callback", END)
     g.add_conditional_edges("care_collect", _after_collect,
                             {"end": END, "answer": "care_rag_answer"})

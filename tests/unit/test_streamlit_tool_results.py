@@ -43,3 +43,18 @@ def test_benefit_overview_metrics_table_and_groups():
     assert len(at.dataframe) == 1
     labels = [e.label for e in at.expander]
     assert "Krankenhaus: 1 × 900,00 €" in labels
+
+
+def test_master_data_results_render_as_tables():
+    old, new = {"value": "divers"}, {"value": "weiblich"}
+    results = [
+        ToolResult(tool_name="get_insured_profile", status="success", display="table",
+                   facts={"values": {"gender_entry": old}}),
+        ToolResult(tool_name="update_master_data", status="success", display="table",
+                   facts={"field": "gender_entry", "before": old, "after": new}),
+    ]
+    at = AppTest.from_function(harness, args=(results,)).run()
+    assert not at.exception
+    stored, changed = (d.value.to_dict("records") for d in at.dataframe)
+    assert stored == [{"Angabe": "Geschlechtseintrag", "Wert": "divers"}]
+    assert changed == [{"Angabe": "Geschlechtseintrag", "Bisher": "divers", "Neu": "weiblich"}]

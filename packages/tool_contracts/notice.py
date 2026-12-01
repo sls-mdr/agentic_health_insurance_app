@@ -41,5 +41,6 @@ CREATE_OBJECTION_SPEC = ToolSpec(
     input_model=CreateObjectionInput, output_model=SavedObjection,
     use_cases=frozenset({UseCase.NOTICE_OBJECTION}), data_classification="sensitive",
     has_side_effect=True, timeout_s=10,
-    error_codes=frozenset({"invalid_arguments", "not_found", "audit_unavailable", "timeout"}),
+    error_codes=frozenset({"invalid_arguments", "not_found", "confirmation_required",
+                           "audit_unavailable", "write_failed", "timeout"}),
     idempotent=True, display="kv")

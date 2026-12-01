@@ -24,7 +24,8 @@ EVENT_TOPICS: dict[str, Topic] = {
     **_map(
         Topic.AGENT_DECISIONS,
         "intent.benefit_history.detected", "intent.notice_objection.detected",
-        "intent.care_guidance.detected", "intent.later_phase.detected",
+        "intent.care_guidance.detected", "intent.master_data_change.detected",
+        "intent.later_phase.detected",
         "intent.unclear.detected", "model.usage.recorded",
         "model.private.response.created", "rag.query.rewritten",
         "rag.retrieval.completed", "rag.context.graded", "rag.answer.created",
@@ -35,11 +36,14 @@ EVENT_TOPICS: dict[str, Topic] = {
     **_map(
         Topic.TOOL_EXECUTIONS,
         "tool.execution.requested", "tool.execution.completed", "tool.execution.failed",
+        "tool.execution.replayed", "master_data.current.loaded",
+        "master_data.validation.completed",
     ),
     **_map(
         Topic.DOMAIN_EVENTS,
         "notice.data.confirmed", "objection.draft.created", "document.saved",
         "document.uploaded", "callback.requested",
+        "master_data.change.requested", "master_data.changed",
     ),
     **_map(
         Topic.SECURITY_EVENTS,

@@ -2,16 +2,12 @@
 
 import asyncio
 import json
-import os
-import subprocess
 import threading
 import time
-from pathlib import Path
 
 import httpx
 import pytest
 
-from domain.texts import t
 from event_contracts import Topic
 from tests.end_to_end.conftest import (
     answer_until_done,
@@ -20,12 +16,10 @@ from tests.end_to_end.conftest import (
     first_notice,
     new_session,
 )
-from tests.support.kafka import read_events
+from tests.support.kafka import compose, kafka_paused, read_events
 
 pytestmark = pytest.mark.e2e
 
-ROOT = Path(__file__).resolve().parents[2]
-COMPOSE = ["docker", "compose", "-f", "infra/compose/docker-compose.yml", "--env-file", ".env"]
 CARE_START = ("Ich frage für meine Mutter. Sie braucht Hilfe beim Waschen, hat keinen "
               "Pflegegrad und lebt allein zu Hause. Was kann ich tun?")
 CARE_REPLIES = {"care_role": "Ich frage für meine Mutter.",
@@ -45,11 +39,6 @@ def _wait_ready(base_url: str) -> None:
     raise AssertionError("API not ready")
 
 
-def _compose(*args: str, env: dict | None = None) -> None:
-    subprocess.run([*COMPOSE, *args], cwd=ROOT, check=True, capture_output=True,
-                   env={**os.environ, **(env or {})})
-
-
 def _care_until_pending(api, start: str = CARE_START):
     s = new_session(api, "P005")
     r = answer_until_done(api, s, chat(api, s, start), replies=CARE_REPLIES)
@@ -58,13 +47,16 @@ def _care_until_pending(api, start: str = CARE_START):
     return s, r.pending_confirmation.confirmation_id
 
 
-def _events_of(settings, conversation_id: str, until_type: str) -> list:
+def _events_of(settings, conversation_id: str, until_type: str,
+               timeout_s: float = 20) -> list:
     def done(evs):
         return any(e.event_type == until_type and e.conversation_id == conversation_id
                    for e in evs)
 
-    events = asyncio.run(read_events(settings, [t.value for t in Topic], 20, done))
-    return [e for e in events if e.conversation_id == conversation_id]
+    events = asyncio.run(read_events(settings, [t.value for t in Topic], timeout_s, done))
+    # delivery is at-least-once, so the same event may arrive twice
+    return list({e.event_id: e for e in events
+                 if e.conversation_id == conversation_id}.values())
 
 
 def _traces_back_to_customer(events, start_type: str) -> bool:
@@ -110,13 +102,13 @@ def test_repeated_confirmation_creates_one_action(api, settings):
 
 @pytest.fixture
 def capturing_api(settings):
-    _compose("up", "-d", "orchestrator-api", env={"CAPTURE_CLOUD_PROMPTS": "true"})
+    compose("up", "-d", "orchestrator-api", env={"CAPTURE_CLOUD_PROMPTS": "true"})
     _wait_ready(settings.api_base_url)
     try:
         with httpx.Client(base_url=settings.api_base_url, timeout=180) as client:
             yield client
     finally:
-        _compose("up", "-d", "orchestrator-api", env={"CAPTURE_CLOUD_PROMPTS": "false"})
+        compose("up", "-d", "orchestrator-api", env={"CAPTURE_CLOUD_PROMPTS": "false"})
         _wait_ready(settings.api_base_url)
 
 
@@ -154,16 +146,11 @@ def test_every_change_traceable(api, settings):
     assert _traces_back_to_customer(notice_events, "document.saved")
 
 
-def test_care_callback_refused_while_kafka_is_down(api, settings):
+def test_care_callback_survives_kafka_outage(api, settings):
     s, cid = _care_until_pending(api)
-    _compose("pause", "kafka")
-    try:
+    with kafka_paused():
         done = confirm(api, s, cid, "approve")
-        assert done.answer == t("errors.write_failed")
         callback = [tr for tr in done.tool_results if tr.tool_name == "request_callback"]
-        assert callback and callback[-1].error_code == "audit_unavailable"
-        # read-only answers still work without Kafka
-        r = chat(api, new_session(api, "P001"), "Welche Leistungen hatte ich 2025?")
-        assert any(tr.tool_name == "get_benefit_history" for tr in r.tool_results)
-    finally:
-        _compose("unpause", "kafka")
+        assert callback and callback[-1].status == "success", done.answer
+    events = _events_of(settings, s["conversation_id"], "callback.requested", timeout_s=60)
+    assert _traces_back_to_customer(events, "callback.requested")
