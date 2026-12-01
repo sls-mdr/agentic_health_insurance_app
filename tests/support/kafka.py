@@ -6,7 +6,16 @@ import json
 from aiokafka import AIOKafkaConsumer
 from aiokafka.admin import AIOKafkaAdminClient
 
-from event_contracts import EventEnvelope, Topic
+from event_contracts import EventContext, EventEnvelope, Topic
+
+DEMO_CHECK_SOURCE = "demo-check"  # the running service-worker ignores these events
+
+
+class DemoCheckContext(EventContext):
+    """Marks every event as test traffic, so it never shows up in the cockpit."""
+
+    def new_event(self, *args, **kwargs) -> EventEnvelope:
+        return super().new_event(*args, source_service=DEMO_CHECK_SOURCE, **kwargs)
 
 
 async def list_topics(settings) -> set[str]:

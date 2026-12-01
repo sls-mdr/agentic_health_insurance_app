@@ -39,6 +39,10 @@ class InsuredPerson(Base):
     has_car: Mapped[bool] = mapped_column(Boolean, default=False)
     care_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
     scenario: Mapped[str] = mapped_column(Text)
+    gender_entry: Mapped[str] = mapped_column(
+        Text, default="keine Angabe", server_default="keine Angabe")
+    insurance_status: Mapped[str] = mapped_column(
+        Text, default="pflichtversichert", server_default="pflichtversichert")
 
 
 class FamilyRelation(Base):
@@ -60,6 +64,22 @@ class Address(Base):
     region: Mapped[str] = mapped_column(Text)
     valid_from: Mapped[date] = mapped_column(Date)
     valid_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class MasterDataHistory(Base):
+    """Before and after of every change. Kafka events only refer to it by `id` (change_id)."""
+
+    __tablename__ = "master_data_history"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    person_id: Mapped[str] = mapped_column(ForeignKey("insured_person.id"), index=True)
+    field: Mapped[str] = mapped_column(Text)
+    old_value: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    new_value: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    valid_from: Mapped[date] = mapped_column(Date)  # from when the new value applies
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    idempotency_key: Mapped[str] = mapped_column(Text, unique=True)
 
 
 class Treatment(Base):

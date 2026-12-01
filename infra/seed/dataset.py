@@ -26,6 +26,8 @@ class Person:
     has_car: bool
     care_level: int | None
     scenario: str
+    gender_entry: str = "keine Angabe"
+    insurance_status: str = "pflichtversichert"
 
 
 @dataclass(frozen=True)
@@ -174,6 +176,8 @@ _DEMO_PROFILES = [
      "notice_partial", ("Königstraße 12", "70173", "Stuttgart", "Baden-Württemberg")),
 ]
 
+_GENDER_ENTRIES = {"P001": "männlich", "P005": "weiblich"}
+
 NOTICES_DIR = Path(__file__).parent / "notices"
 # notice id, owner, file, title, notice date, remedy status (for documentation and tests)
 _NOTICES = [
@@ -294,7 +298,8 @@ def build_dataset(seed: int = 42, size: int = 50) -> Dataset:
         ds.persons.append(Person(pid, first, last, birth, number,
                                  f"0151 {rng.randint(1000000, 9999999)}",
                                  f"{first.lower()}.{last.lower()}@example.org",
-                                 has_car, care, scenario))
+                                 has_car, care, scenario,
+                                 _GENDER_ENTRIES.get(pid, "keine Angabe")))
         street, postal, city, region = home
         ds.addresses.append(Address(f"A-{pid}-home", pid, "home", street, postal, city, region,
                                     date(2015, 1, 1)))

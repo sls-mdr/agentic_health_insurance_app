@@ -48,6 +48,14 @@ POLICIES: dict[UseCase, UseCasePolicy] = {
                                 "has_care_level", "region"}),
         confirmation_tools=frozenset({"request_callback"}), max_runtime_s=120,
     ),
+    UseCase.MASTER_DATA_CHANGE: UseCasePolicy(
+        use_case=UseCase.MASTER_DATA_CHANGE,
+        roles={"answer": P, "extract": P},
+        allowed_tools=frozenset({"get_insured_profile", "validate_master_data_change",
+                                 "update_master_data"}),
+        cloud_fields=frozenset(),
+        confirmation_tools=frozenset({"update_master_data"}), max_runtime_s=60,
+    ),
 }
 
 ORCHESTRATION_ROLES: dict[str, ModelRole] = {"route": P, "safety": P}

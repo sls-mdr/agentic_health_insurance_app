@@ -5,6 +5,7 @@ class UseCase(StrEnum):
     BENEFIT_HISTORY = "benefit_history"
     NOTICE_OBJECTION = "notice_objection"
     CARE_GUIDANCE = "care_guidance"
+    MASTER_DATA_CHANGE = "master_data_change"
 
 
 class Intent(StrEnum):

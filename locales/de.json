@@ -92,6 +92,18 @@
   "benefits": {
     "none_in_period": "Für den Zeitraum vom {start} bis {end} habe ich keine Leistungen in Ihren Daten gefunden."
   },
+  "master_data": {
+    "field": {
+      "address": "Adresse",
+      "gender_entry": "Geschlechtseintrag",
+      "insurance_status": "Versicherungsstatus"
+    },
+    "part": {
+      "street": "Straße und Hausnummer",
+      "postal_code": "Postleitzahl",
+      "city": "Ort"
+    }
+  },
   "help": {
     "benefit_history": {
       "title": "Leistungen anzeigen",

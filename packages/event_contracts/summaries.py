@@ -11,6 +11,7 @@ from typing import Any
 SAFE_FIELDS: frozenset[str] = frozenset({
     # references and classifications
     "callback_id", "contact_point_id", "preferred_time", "document_id", "case_id", "kind",
+    "change_id", "field",
     "source", "code", "reason", "rule", "status", "collection", "care_role", "node",
     "use_case", "tool_name", "legal_remedy_status", "model", "purpose", "model_intent",
     # counts, flags and measurements
@@ -56,6 +57,8 @@ TEMPLATES: dict[str, str] = {
     "tool.execution.completed": "Tool fertig: {tool_name} ({duration_ms} ms)",
     "tool.execution.failed": "Tool fehlgeschlagen: {tool_name}",
     "tool.execution.replayed": "Wiederholung erkannt: {tool_name} – nichts doppelt ausgeführt",
+    "master_data.current.loaded": "Aktuelle Stammdaten geladen",
+    "master_data.validation.completed": "Stammdaten geprüft: {field} ({status})",
     # domain-events
     "notice.data.confirmed": "Bescheid-Angaben von der Person bestätigt",
     "objection.draft.created": "Widerspruchsentwurf erstellt (noch nicht gespeichert)",
@@ -63,6 +66,8 @@ TEMPLATES: dict[str, str] = {
     "document.uploaded": "Dokument hochgeladen ({document_id})",
     "callback.requested": "Rückruf angefragt · Anlaufstelle {contact_point_id} · Wunschzeit "
                           "{preferred_time}",
+    "master_data.change.requested": "Stammdatenänderung beauftragt: {field}",
+    "master_data.changed": "Stammdaten geändert: {field} · Vorgang {change_id}",
     # security-events
     "input.validation.failed": "Eingabe abgelehnt ({code})",
     "security.crisis.detected": "Krisenhinweis erkannt ({source})",
@@ -76,6 +81,8 @@ TEMPLATES: dict[str, str] = {
 # fixed codes shown in German (request_callback's preferred_time is morning|afternoon|any)
 VALUE_LABELS: dict[str, dict[str, str]] = {
     "preferred_time": {"morning": "vormittags", "afternoon": "nachmittags", "any": "egal"},
+    "field": {"address": "Adresse", "gender_entry": "Geschlechtseintrag",
+              "insurance_status": "Versicherungsstatus"},
 }
 
 

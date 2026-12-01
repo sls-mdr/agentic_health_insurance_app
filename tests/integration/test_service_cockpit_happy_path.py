@@ -16,6 +16,7 @@ from data_access import models as m
 from event_contracts import EventContext, KafkaEventPublisher
 from service_worker.settings import ServiceSettings
 from service_worker.worker import run
+from tests.support.kafka import DemoCheckContext
 
 pytestmark = pytest.mark.integration
 
@@ -57,18 +58,10 @@ async def _run_until(settings, group: str, done, timeout_s: float = 20) -> bool:
         await task
 
 
-class _TestContext(EventContext):
-    def new_event(self, *args, **kwargs):
-        return super().new_event(*args, source_service=SOURCE, **kwargs)
-
-
-SOURCE = "demo-check"
-
-
 def _ctx() -> EventContext:
-    return _TestContext(correlation_id=f"TEST-{uuid4().hex[:8]}",
-                        conversation_id=f"TEST-{uuid4().hex[:8]}", insured_person_id="P005",
-                        use_case="care_guidance")
+    return DemoCheckContext(correlation_id=f"TEST-{uuid4().hex[:8]}",
+                            conversation_id=f"TEST-{uuid4().hex[:8]}",
+                            insured_person_id="P005", use_case="care_guidance")
 
 
 async def _cleanup(session, event_ids, callback_ids=()) -> None:

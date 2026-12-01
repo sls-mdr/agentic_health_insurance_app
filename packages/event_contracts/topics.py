@@ -35,12 +35,14 @@ EVENT_TOPICS: dict[str, Topic] = {
     **_map(
         Topic.TOOL_EXECUTIONS,
         "tool.execution.requested", "tool.execution.completed", "tool.execution.failed",
-        "tool.execution.replayed",
+        "tool.execution.replayed", "master_data.current.loaded",
+        "master_data.validation.completed",
     ),
     **_map(
         Topic.DOMAIN_EVENTS,
         "notice.data.confirmed", "objection.draft.created", "document.saved",
         "document.uploaded", "callback.requested",
+        "master_data.change.requested", "master_data.changed",
     ),
     **_map(
         Topic.SECURITY_EVENTS,
