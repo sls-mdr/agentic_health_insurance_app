@@ -53,6 +53,6 @@ REQUEST_CALLBACK_SPEC = ToolSpec(
     input_model=RequestCallbackInput, output_model=CallbackOutput,
     use_cases=frozenset({UseCase.CARE_GUIDANCE}), data_classification="personal",
     has_side_effect=True, timeout_s=10,
-    error_codes=frozenset({"invalid_arguments", "unknown_contact_point", "audit_unavailable",
-                           "timeout"}),
+    error_codes=frozenset({"invalid_arguments", "unknown_contact_point", "confirmation_required",
+                           "audit_unavailable", "write_failed", "timeout"}),
     idempotent=True, display="kv")

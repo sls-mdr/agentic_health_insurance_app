@@ -72,7 +72,7 @@ def result_text(result) -> str:
     if result.status == "success":
         make = _SUCCESS_TEXT.get(result.tool_name)
         return make(result.facts) if make else t("confirm.done")
-    if result.error_code == "audit_unavailable":
+    if result.error_code in ("audit_unavailable", "write_failed"):
         return t("errors.write_failed")
     return t("errors.tool_failed")
 

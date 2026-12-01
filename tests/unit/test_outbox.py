@@ -1,9 +1,7 @@
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
 
-from data_access.models import AuditOutbox, Base
+from data_access.models import AuditOutbox
 from data_access.outbox import OutboxEventPublisher, OutboxRepository
 from event_contracts import (
     EventContext,
@@ -14,16 +12,6 @@ from event_contracts import (
 from outbox_worker.worker import publish_next
 
 pytestmark = pytest.mark.unit
-
-
-@pytest.fixture
-async def factory():
-    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool,
-                                 connect_args={"check_same_thread": False})
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    yield async_sessionmaker(engine, expire_on_commit=False)
-    await engine.dispose()
 
 
 def event(n: int) -> EventEnvelope:

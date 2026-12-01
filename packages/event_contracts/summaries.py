@@ -55,6 +55,7 @@ TEMPLATES: dict[str, str] = {
     "tool.execution.requested": "Tool gestartet: {tool_name}",
     "tool.execution.completed": "Tool fertig: {tool_name} ({duration_ms} ms)",
     "tool.execution.failed": "Tool fehlgeschlagen: {tool_name}",
+    "tool.execution.replayed": "Wiederholung erkannt: {tool_name} – nichts doppelt ausgeführt",
     # domain-events
     "notice.data.confirmed": "Bescheid-Angaben von der Person bestätigt",
     "objection.draft.created": "Widerspruchsentwurf erstellt (noch nicht gespeichert)",
