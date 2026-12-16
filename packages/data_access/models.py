@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models for the Phase-1 subset of Spec 5.1."""
+"""SQLAlchemy ORM models for the implemented subset of Spec 5.1."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Date,
     DateTime,
@@ -38,6 +39,10 @@ class InsuredPerson(Base):
     has_car: Mapped[bool] = mapped_column(Boolean, default=False)
     care_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
     scenario: Mapped[str] = mapped_column(Text)
+    gender_entry: Mapped[str] = mapped_column(
+        Text, default="keine Angabe", server_default="keine Angabe")
+    insurance_status: Mapped[str] = mapped_column(
+        Text, default="pflichtversichert", server_default="pflichtversichert")
 
 
 class FamilyRelation(Base):
@@ -59,6 +64,22 @@ class Address(Base):
     region: Mapped[str] = mapped_column(Text)
     valid_from: Mapped[date] = mapped_column(Date)
     valid_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+
+class MasterDataHistory(Base):
+    """Before and after of every change. Kafka events only refer to it by `id` (change_id)."""
+
+    __tablename__ = "master_data_history"
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    person_id: Mapped[str] = mapped_column(ForeignKey("insured_person.id"), index=True)
+    field: Mapped[str] = mapped_column(Text)
+    old_value: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    new_value: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    valid_from: Mapped[date] = mapped_column(Date)  # from when the new value applies
+    changed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    idempotency_key: Mapped[str] = mapped_column(Text, unique=True)
 
 
 class Treatment(Base):
@@ -167,6 +188,25 @@ class Message(Base):
     )
 
 
+class AuditOutbox(Base):
+    """Events waiting for, or already published to, Kafka (Spec 6.5). `id` is the send order."""
+
+    __tablename__ = "audit_outbox"
+    id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"),
+                                    primary_key=True, autoincrement=True)
+    event_id: Mapped[str] = mapped_column(Text, unique=True)
+    event_type: Mapped[str] = mapped_column(Text)
+    envelope: Mapped[dict[str, Any]] = mapped_column(JsonType)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)  # error class only
+
+
 class ServiceEventLog(Base):
     """Every event the service worker has read (design 2026-11-17, service cockpit)."""
 
@@ -179,14 +219,18 @@ class ServiceEventLog(Base):
     conversation_id: Mapped[str] = mapped_column(Text)
     use_case: Mapped[str | None] = mapped_column(Text, nullable=True)
     actor_type: Mapped[str] = mapped_column(Text)
+    correlation_id: Mapped[str | None] = mapped_column(Text, nullable=True, index=True)
+    causation_id: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ServiceInbox(Base):
-    """Work items for the service team: callbacks, security hints, objection drafts."""
+    """Work items for the service team: master-data changes, callbacks, security hints,
+    objection drafts."""
 
     __tablename__ = "service_inbox"
     event_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    kind: Mapped[str] = mapped_column(Text, index=True)  # callback | security | objection
+    # master_data | callback | security | objection
+    kind: Mapped[str] = mapped_column(Text, index=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     title: Mapped[str] = mapped_column(Text)
     event_type: Mapped[str] = mapped_column(Text)

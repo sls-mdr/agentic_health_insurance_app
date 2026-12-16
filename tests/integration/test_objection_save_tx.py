@@ -19,7 +19,8 @@ async def test_save_is_atomic_and_idempotent(tool_ctx_db_p003):
     assert a.status == "saved" and b.status == "already_saved"
     assert a.document_id == b.document_id and a.case_id == b.case_id
     assert await tool_ctx_db_p003.count_saved("save-1") == (1, 1)
-    assert [e.event_type for e in tool_ctx_db_p003.publisher.events] == ["document.saved"]
+    assert [e.event_type for e in tool_ctx_db_p003.publisher.events] == [
+        "document.saved", "tool.execution.replayed"]
 
 
 async def test_save_rolls_back_without_audit(tool_ctx_db_p003):

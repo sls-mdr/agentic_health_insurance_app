@@ -67,6 +67,8 @@ def test_app_renders_answer(monkeypatch):
 
 
 class PendingApiClient(FakeApiClient):
+    data = {"text": "hi"}
+
     def __init__(self) -> None:
         super().__init__(answer="Bitte bestätigen Sie diese Aktion: Test")
         self.confirm_calls = []
@@ -78,7 +80,7 @@ class PendingApiClient(FakeApiClient):
             conversation_id="c1", answer=self.answer, sources=[], steps=[], usage=None,
             tool_results=[], rag_trace=None,
             pending_confirmation=Confirmation(confirmation_id="cid", kind="action",
-                                              summary="Test", data={"text": "hi"})))
+                                              summary="Test", data=self.data)))
 
     def stream_confirm(self, req):
         self.confirm_calls.append(req)
@@ -99,6 +101,19 @@ def test_confirmation_buttons_call_api_once(monkeypatch):
     assert len(client.confirm_calls) == 1 and client.confirm_calls[0].decision == "approve"
     assert any("Erledigt." in m.markdown[0].value for m in at.chat_message if m.markdown)
     assert not [b for b in at.button if b.label == "Bestätigen" and not b.disabled]
+
+
+def test_confirmation_shows_before_and_after(monkeypatch):
+    client = PendingApiClient()
+    client.data = {"comparison": [{"Angabe": "Straße und Hausnummer", "Bisher": "Lindenstraße 4",
+                                   "Neu": "Rosenweg 8"}], "effect": "Gilt ab heute."}
+    monkeypatch.setattr("streamlit_ui.app.get_client", lambda: client)
+    at = AppTest.from_file(APP).run()
+    at.chat_input[0].set_value("Ich bin umgezogen").run()
+    assert not at.exception
+    table = at.table[0].value.to_string()
+    assert "Lindenstraße 4" in table and "Rosenweg 8" in table
+    assert any("Gilt ab heute." in m.value for m in at.markdown) and not at.json
 
 
 def test_selected_notice_is_sent_with_chat(monkeypatch):

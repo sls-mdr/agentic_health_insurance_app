@@ -22,7 +22,12 @@ def render_confirmation(conf: Confirmation) -> None:
         preview = conf.data.get("preview")
         if preview:  # e.g. the objection draft, shown in full before the decision
             st.markdown(preview)
-        details = {k: v for k, v in conf.data.items() if k not in ("preview",)}
+        if conf.data.get("comparison"):  # before/after of a master-data change
+            st.table(conf.data["comparison"])
+        if conf.data.get("effect"):
+            st.markdown(conf.data["effect"])
+        shown = ("preview", "comparison", "effect")
+        details = {k: v for k, v in conf.data.items() if k not in shown}
         if details:
             st.json(details, expanded=False)
         left, right = st.columns(2)

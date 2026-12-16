@@ -10,7 +10,8 @@ from model_gateway.policy import role_for
 
 HISTORY_WINDOW = 6
 SWITCH_CONFIDENCE = 0.6
-USE_CASE_INTENTS = {Intent.BENEFIT_HISTORY, Intent.NOTICE_OBJECTION, Intent.CARE_GUIDANCE}
+USE_CASE_INTENTS = {Intent.BENEFIT_HISTORY, Intent.NOTICE_OBJECTION, Intent.CARE_GUIDANCE,
+                    Intent.MASTER_DATA_CHANGE}
 
 
 class RouteDecision(BaseModel):
@@ -53,5 +54,5 @@ async def route_intent(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     update: dict = {"intent": intent.value}
     if switched:
         # abandon the old flow's state
-        update.update({"care": {}, "notice": {}, "awaiting_input": False})
+        update.update({"care": {}, "notice": {}, "master_data": {}, "awaiting_input": False})
     return update

@@ -3,7 +3,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from app_settings import Settings
-from event_contracts import EventContext, EventPublisher
+from event_contracts import EventContext, TransactionalEventPublisher
 from model_gateway import ModelGateway, UsageRecord
 from tool_contracts import ToolRegistry
 
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 class GraphDeps:
     gateway: ModelGateway
     tools: ToolRegistry
-    publisher: EventPublisher
+    publisher: TransactionalEventPublisher
     session_factory: Any
     store: "KnowledgeStore | None"
     settings: Settings

@@ -1,4 +1,7 @@
-"""Production wiring: Postgres, Kafka, checkpointer, OpenRouter gateway."""
+"""Production wiring: Postgres (incl. event outbox), checkpointer, OpenRouter gateway.
+
+The API never talks to Kafka: events go to audit_outbox, the outbox-worker publishes them.
+"""
 
 from collections import deque
 from contextlib import AsyncExitStack
@@ -12,8 +15,7 @@ from agent_graphs.main_graph import build_main_graph
 from agent_graphs.runtime import GraphDeps
 from agent_graphs.tools import build_tool_registry
 from app_settings import get_settings
-from data_access import make_engine, make_session_factory
-from event_contracts import KafkaEventPublisher
+from data_access import OutboxEventPublisher, make_engine, make_session_factory
 from model_gateway import ModelGateway, ModelRegistry, openrouter_chat_factory
 from model_gateway.embeddings import make_embeddings
 from model_gateway.probe import probe_private_route
@@ -31,13 +33,7 @@ async def build_production_state(app) -> AppState:
     register_secret(settings.openrouter_api_key.get_secret_value())
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
-    publisher = KafkaEventPublisher(settings.kafka_bootstrap)
-    kafka_ok = {"started": False}
-    try:
-        await publisher.start()
-        kafka_ok["started"] = True
-    except Exception as exc:  # read-only answers keep working without Kafka
-        logger.warning("kafka_start_failed", error=str(exc))
+    publisher = OutboxEventPublisher(session_factory)
     registry = ModelRegistry(settings)
     factory = openrouter_chat_factory(settings)
     private_route = await probe_private_route(registry, factory)
@@ -53,7 +49,6 @@ async def build_production_state(app) -> AppState:
                      session_factory=session_factory, store=store, settings=settings)
     stack = AsyncExitStack()
     stack.push_async_callback(engine.dispose)
-    stack.push_async_callback(publisher.stop)
     checkpointer = await stack.enter_async_context(
         AsyncPostgresSaver.from_conn_string(settings.checkpoint_db_url))
     graph = build_main_graph(deps, checkpointer)
@@ -62,7 +57,7 @@ async def build_production_state(app) -> AppState:
     logger.info("private_route_mode", mode=settings.private_route_mode, probe=private_route)
 
     async def readiness() -> dict[str, bool]:
-        result = {"postgres": False, "chroma": False, "kafka": kafka_ok["started"],
+        result = {"postgres": False, "chroma": False,
                   "private_route": private_route != "unavailable"}
         try:
             async with engine.connect() as conn:

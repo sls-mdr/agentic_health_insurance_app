@@ -1,3 +1,4 @@
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
@@ -72,3 +73,42 @@ async def test_mark_done_moves_entry(session):
         assert e.event_id in [r.event_id for r in await repo.inbox("callback", "done")]
     finally:
         await _cleanup(session, [e.event_id])
+
+
+async def test_trail_contains_only_own_correlation(session):
+    def event(correlation: str, second: int):
+        e = _event("assistant.response.sent", {"chars": 1})
+        at = datetime(2026, 12, 1, 12, 0, second, tzinfo=UTC)
+        return e.model_copy(update={"correlation_id": correlation, "occurred_at": at})
+
+    mine, other = f"TEST-{uuid4().hex}", f"TEST-{uuid4().hex}"
+    late, foreign, early = event(mine, 9), event(other, 5), event(mine, 1)
+    repo = ServiceRepository(session)
+    try:
+        for e in (late, foreign, early):
+            await repo.record(e, "customer-interactions")
+        await session.commit()
+        assert [r.event_id for r in await repo.trail(late.event_id)] == \
+            [early.event_id, late.event_id]
+        assert await repo.trail("TEST-missing") == []
+    finally:
+        await _cleanup(session, [e.event_id for e in (late, foreign, early)])
+
+
+async def test_master_data_details_and_waiting_events(session):
+    change_id = f"TEST-MD-{uuid4().hex[:8]}"
+    before, after = {"value": "divers"}, {"value": "weiblich"}
+    session.add(m.MasterDataHistory(
+        id=change_id, person_id="P001", field="gender_entry", old_value=before,
+        new_value=after, valid_from=date(2026, 12, 1), idempotency_key=change_id))
+    await session.flush()
+    repo = ServiceRepository(session)
+    details = await repo.master_data_details(change_id)
+    assert details is not None and details.name == "Max Beispiel"
+    assert (details.before, details.after) == (before, after)
+    assert await repo.master_data_details("TEST-MD-missing") is None
+    waiting = (await repo.stats()).outbox_pending
+    session.add(m.AuditOutbox(event_id=change_id, event_type="x", envelope={}))
+    await session.flush()
+    assert (await repo.stats()).outbox_pending == waiting + 1
+    await session.rollback()  # nothing of this test is ever committed

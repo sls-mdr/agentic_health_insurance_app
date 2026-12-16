@@ -12,6 +12,7 @@ from sqlalchemy.pool import NullPool
 from data_access import (
     CallbackDetails,
     CockpitStats,
+    MasterDataDetails,
     PersonContact,
     ServiceRepository,
     make_session_factory,
@@ -42,6 +43,8 @@ class LogItem(BaseModel):
     conversation_id: str
     use_case: str | None
     actor_type: str
+    correlation_id: str | None = None
+    causation_id: str | None = None
 
 
 class CockpitData(Protocol):
@@ -50,6 +53,8 @@ class CockpitData(Protocol):
     def recent_log(self, limit: int = 30) -> list[LogItem]: ...
     def callback_details(self, ref_id: str) -> CallbackDetails | None: ...
     def person_contact(self, person_id: str) -> PersonContact | None: ...
+    def master_data_details(self, change_id: str) -> MasterDataDetails | None: ...
+    def trail(self, event_id: str) -> list[LogItem]: ...
     def mark_done(self, event_id: str) -> None: ...
 
 
@@ -93,6 +98,14 @@ class DbCockpitData:
 
     def person_contact(self, person_id: str) -> PersonContact | None:
         return self._call(lambda r: r.person_contact(person_id))
+
+    def master_data_details(self, change_id: str) -> MasterDataDetails | None:
+        return self._call(lambda r: r.master_data_details(change_id))
+
+    def trail(self, event_id: str) -> list[LogItem]:
+        async def fn(r):
+            return [LogItem.model_validate(row) for row in await r.trail(event_id)]
+        return self._call(fn)
 
     def mark_done(self, event_id: str) -> None:
         self._call(lambda r: r.mark_done(event_id), commit=True)

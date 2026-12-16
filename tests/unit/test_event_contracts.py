@@ -36,7 +36,7 @@ def test_topic_mapping():
 
 
 def test_catalog_complete():
-    assert len(EVENT_TOPICS) == 5 + 18 + 3 + 5 + 6
+    assert len(EVENT_TOPICS) == 5 + 19 + 6 + 7 + 6
     assert {t.value for t in Topic} == {
         "customer-interactions", "agent-decisions", "tool-executions",
         "domain-events", "security-events", "dead-letter-events",

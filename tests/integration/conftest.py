@@ -76,7 +76,8 @@ async def cp_id_for_async(person_id: str, foreign: bool = False) -> str:
     engine = make_engine(_db_url())
     async with make_session_factory(engine)() as s:
         region = await s.scalar(select(Address.region).where(
-            Address.person_id == person_id, Address.kind == "home"))
+            Address.person_id == person_id, Address.kind == "home",
+            Address.valid_to.is_(None)))
         op = ContactPoint.region != region if foreign else ContactPoint.region == region
         cp = await s.scalar(select(ContactPoint.id).where(op).order_by(ContactPoint.id))
     await engine.dispose()

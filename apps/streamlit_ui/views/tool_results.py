@@ -1,5 +1,6 @@
 import streamlit as st
 
+from domain.master_data import MasterDataField, comparison_rows
 from tool_contracts import ToolResult
 
 LABELS = {
@@ -11,6 +12,9 @@ LABELS = {
     "calculate_deadline": "Fristberechnung (Rechenweg)",
     "extract_notice_content": "Angaben aus dem Bescheid",
     "create_objection_draft": "Widerspruchsentwurf",
+    "get_insured_profile": "Gespeicherte Stammdaten",
+    "validate_master_data_change": "Prüfung der Änderung",
+    "update_master_data": "Gespeicherte Änderung",
 }
 
 REASONS = {"legal_remedy_unclear": "die Rechtsbehelfsbelehrung ist unklar",
@@ -64,6 +68,14 @@ def _table(result: ToolResult) -> list[dict] | None:
     if result.tool_name == "find_contact_point":
         return [{"Name": p["name"], "Art": p["kind"], "Telefon": p["phone"], "Link": p["url"]}
                 for p in facts.get("points", [])]
+    if result.tool_name == "get_insured_profile":
+        return [{"Angabe": row["Angabe"], "Wert": row["Bisher"]}
+                for field, value in facts.get("values", {}).items()
+                for row in comparison_rows(MasterDataField(field), value, {})]
+    if result.tool_name in ("validate_master_data_change", "update_master_data"):
+        if not facts.get("after"):
+            return None
+        return comparison_rows(MasterDataField(facts["field"]), facts["before"], facts["after"])
     if facts.get("items"):
         return facts["items"]
     return None
