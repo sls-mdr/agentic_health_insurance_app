@@ -102,6 +102,7 @@ profile_fact = Table(
     Column("valid_from", DateTime(timezone=True), nullable=False),
     Column("valid_to", DateTime(timezone=True)),
     Column("idempotency_key", String, nullable=False, unique=True),
+    Column("revoke_idempotency_key", String, unique=True),
     Index(
         "uq_profile_fact_current",
         "person_id",

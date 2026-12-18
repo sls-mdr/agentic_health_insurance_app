@@ -164,3 +164,21 @@ async def test_person_directory(session_factory):
     assert p101.address_valid_from == {"home": date(2015, 1, 1), "work": date(2015, 1, 1)}
     assert (await d.get("P102")).current_address_ref["work"] is None
     assert await d.get("P999") is None
+
+
+async def test_revoke_replay_is_noop(memory):
+    await memory.save("P101", "has_car", "true", **_kw("k1"))
+    assert await memory.save("P101", "has_car", None, **_kw("k2", LATER, "true")) is None
+    assert await memory.save("P101", "has_car", None, **_kw("k2", LATER, "true")) is None
+    assert "has_car" not in await memory.current("P101")
+    with pytest.raises(AppointmentError, match="stale_value"):
+        await memory.save("P101", "has_car", None, **_kw("k3", LATEST, "true"))
+
+
+async def test_save_replay_other_person_rejected(memory):
+    await memory.save("P101", "has_car", "true", **_kw("k1"))
+    with pytest.raises(AppointmentError, match="stale_value"):
+        await memory.save("P102", "has_car", "true", **_kw("k1"))
+    assert "has_car" not in await memory.current("P102")
+    with pytest.raises(AppointmentError, match="stale_value"):
+        await memory.save("P101", "preferred_mode", "car", **_kw("k1"))

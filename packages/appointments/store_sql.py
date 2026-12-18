@@ -291,7 +291,20 @@ class SqlMemoryStore:
                 )
             ).first()
             if replay is not None:
+                if replay.person_id != person_id or replay.key != key:
+                    raise AppointmentError("stale_value")
                 return _fact(replay)
+            revoked = (
+                await s.execute(
+                    select(profile_fact).where(
+                        profile_fact.c.revoke_idempotency_key == idempotency_key
+                    )
+                )
+            ).first()
+            if revoked is not None:
+                if revoked.person_id != person_id or revoked.key != key or value is not None:
+                    raise AppointmentError("stale_value")
+                return None
             cur = (
                 await s.execute(
                     select(profile_fact).where(
@@ -311,7 +324,7 @@ class SqlMemoryStore:
             if value is None:
                 if cur is None:
                     return None
-                await self._end(s, cur.id, now)
+                await self._end(s, cur.id, now, revoke_key=idempotency_key)
                 await s.commit()
                 return None
             if cur is not None and cur.value == value:
@@ -349,9 +362,13 @@ class SqlMemoryStore:
             return _fact(r)
 
     @staticmethod
-    async def _end(s: AsyncSession, fact_id: str, now: datetime) -> None:
+    async def _end(
+        s: AsyncSession, fact_id: str, now: datetime, revoke_key: str | None = None
+    ) -> None:
         await s.execute(
-            update(profile_fact).where(profile_fact.c.id == fact_id).values(valid_to=_utc(now))
+            update(profile_fact)
+            .where(profile_fact.c.id == fact_id)
+            .values(valid_to=_utc(now), revoke_idempotency_key=revoke_key)
         )
 
 
