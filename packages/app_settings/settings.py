@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     rag_min_score: float = 0.45
     # vector search plus BM25 keyword search, fused with RRF (docs/hybrid_search.md)
     rag_hybrid: bool = True
+    # LangSmith tracing (packages/observability/tracing.py); off without an API key
+    langsmith_tracing: bool = False
+    langsmith_api_key: SecretStr | None = None
+    langsmith_endpoint: str = "https://eu.api.smith.langchain.com"
+    langsmith_agent_id: str = "krankenkassen-app"
+    langsmith_agent_environment: Literal["local", "development", "staging", "production"] = "local"
     model_timeout_s: float = 60.0
     model_max_retries: int = 2
     locales_dir: Path = Path("locales")

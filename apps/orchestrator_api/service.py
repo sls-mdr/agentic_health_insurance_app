@@ -261,7 +261,11 @@ class ChatService:
 
     async def _run(self, graph_input: Any, info: SessionInfo,
                    turn: TurnContext) -> AsyncIterator[dict]:
-        config = {"configurable": {"thread_id": info.conversation_id}}
+        # run_name and metadata only show in LangSmith traces (observability.tracing)
+        config = {"configurable": {"thread_id": info.conversation_id},
+                  "run_name": "chat_turn",
+                  "metadata": {"conversation_id": info.conversation_id,
+                               "correlation_id": turn.events.correlation_id}}
         steps: list[GraphStep] = []
         try:
             last = time.monotonic()
