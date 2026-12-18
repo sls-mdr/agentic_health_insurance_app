@@ -186,9 +186,12 @@ question ─► contextualize (standalone question, only with history)
          ─► translate_query (3 variants; + step-back question for legal texts)
          ─► retrieve (k=5 per query, filter lang=de, cosine)
          ─► fuse_and_dedupe (reciprocal rank fusion, top 6, numbered sources)
-         ─► grade_context (score threshold 0.35, then LLM grade)
+         ─► grade_context (score threshold 0.45, then LLM grade)
          ─► answer_with_citations | insufficient (fixed text, no model)
 ```
+
+Why k = 5, top 6, RRF constant 60, threshold 0.45 and query translation for both collections:
+[`docs/rag_tuning.md`](docs/rag_tuning.md) (measured with hit scores of good and bad questions).
 
 - **Legal texts: one chunk per Absatz plus the § heading** (`§ 84 Abs. 1 SGG`). An Absatz is
   the smallest unit a law refers to, so a citation points at exactly the rule used, and the

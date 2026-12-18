@@ -23,7 +23,8 @@ class Settings(BaseSettings):
     kafka_bootstrap: str = "localhost:9094"
     rate_limit_capacity: int = 10
     rate_limit_refill_per_s: float = 0.2
-    rag_min_score: float = 0.35
+    # gate before the LLM grader; measured in docs/rag_tuning.md (recalibrate per embedding)
+    rag_min_score: float = 0.45
     model_timeout_s: float = 60.0
     model_max_retries: int = 2
     locales_dir: Path = Path("locales")
