@@ -225,6 +225,23 @@ def _latest() -> list[ModelSummary]:
     return list(latest.values())
 
 
+async def check_infrastructure(settings) -> None:
+    """Fail fast if Postgres or Chroma is down. Otherwise every case would crash and be
+    scored as a model failure (happened once: all cases 0 s, 0 USD)."""
+    import chromadb
+    from sqlalchemy import text
+
+    from data_access import make_engine
+
+    engine = make_engine(settings.database_url)
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+    finally:
+        await engine.dispose()
+    chromadb.HttpClient(host=settings.chroma_host, port=settings.chroma_port).heartbeat()
+
+
 async def evaluate(role: str, models: list[str], difficulty: str | None = None) -> list[dict]:
     from app_settings import Settings
     from model_gateway import ModelRegistry, openrouter_chat_factory
@@ -233,6 +250,7 @@ async def evaluate(role: str, models: list[str], difficulty: str | None = None) 
     field = {"PRIVATE_DATA": "model_private_data", "CLOUD_STANDARD": "model_cloud_standard",
              "CLOUD_REASONING": "model_cloud_reasoning"}[role]
     cases = [c for c in load_cases() if difficulty in (None, c.difficulty)]
+    await check_infrastructure(Settings())
     out = []
     for model in models:
         settings = Settings().model_copy(update={field: model})
