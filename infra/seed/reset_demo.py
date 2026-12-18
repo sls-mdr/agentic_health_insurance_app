@@ -15,6 +15,8 @@ from aiokafka.admin import AIOKafkaAdminClient  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from appointments.seed_hamburg import seed_appointments  # noqa: E402
+from appointments.tables import appointments_metadata  # noqa: E402
 from data_access import make_engine, make_session_factory  # noqa: E402
 from data_access.models import Base  # noqa: E402
 from event_contracts import Topic  # noqa: E402
@@ -24,6 +26,10 @@ from infra.seed.migrate_and_seed import InfraSettings  # noqa: E402
 
 # LangGraph checkpoint data; checkpoint_migrations keeps the schema version and stays
 CHECKPOINT_TABLES = ("checkpoints", "checkpoint_blobs", "checkpoint_writes")
+# appointments tables of the main schema (the package's `person` shell is not migrated).
+# Truncating them drops demo bookings and conversation facts; seed facts are re-inserted.
+APPOINTMENT_TABLES = tuple(t.name for t in appointments_metadata.sorted_tables
+                           if t.name != "person")
 
 
 class ResetReport(BaseModel):
@@ -38,11 +44,14 @@ async def _truncate_and_seed(database_url: str) -> list[str]:
             existing = set((await conn.execute(text(
                 "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"))).scalars())
             tables = [t.name for t in Base.metadata.sorted_tables if t.name in existing]
+            tables += [t for t in APPOINTMENT_TABLES if t in existing]
             tables += [t for t in CHECKPOINT_TABLES if t in existing]
             quoted = ", ".join(f'"{t}"' for t in tables)
             await conn.execute(text(f"TRUNCATE TABLE {quoted} RESTART IDENTITY CASCADE"))
         async with make_session_factory(engine)() as session:
             await load_dataset(session, build_dataset())
+            if set(APPOINTMENT_TABLES) <= existing:
+                await seed_appointments(session, person_rows=False)
             await session.commit()
         return tables
     finally:

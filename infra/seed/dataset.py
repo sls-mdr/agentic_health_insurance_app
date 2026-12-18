@@ -258,6 +258,33 @@ def _random_profiles(ds: Dataset, count: int, rng: random.Random, fake: Faker) -
             _benefits_for(pid, [rng.choice([2024, 2025, 2026])], 1, rng, ds)
 
 
+_PROVIDER_TYPES = {"general_practice": "Hausarztpraxis", "orthopedics": "Facharztpraxis"}
+
+
+def _hamburg_demo_profiles(ds: Dataset) -> None:
+    """P101-P103 (appointment demo). Appended after the random profiles: no RNG use."""
+    from appointments.seed_hamburg import CONTACTS, DEMO_PERSONS, PRACTICES
+
+    for d in DEMO_PERSONS:
+        ds.persons.append(Person(
+            d["id"], d["first_name"], d["last_name"], d["birth_date"], d["insurance_number"],
+            d["phone"], d["email"], d["has_car"], d["care_level"], d["scenario"],
+            d["gender_entry"], d["insurance_status"]))
+        for kind in ("home", "work"):
+            loc = d[kind]
+            if loc is not None:
+                ds.addresses.append(Address(
+                    f"A-{d['id']}-{kind}", d["id"], kind, loc["street"], loc["postal_code"],
+                    "Hamburg", "Hamburg", date(2015, 1, 1)))
+    practices = {p.id: p for p in PRACTICES}
+    for c in CONTACTS:
+        practice = practices[c.practice_id]
+        ds.treatments.append(Treatment(
+            f"T{len(ds.treatments) + 1:05d}", c.person_id, c.last_visit, practice.name,
+            _PROVIDER_TYPES.get(practice.specialty, "Facharztpraxis"),
+            "Ärztliche Untersuchung"))
+
+
 def _notices(ds: Dataset) -> None:
     counters: dict[str, int] = {}
     for notice_id, owner, filename, title, notice_date, remedy in _NOTICES:
@@ -288,6 +315,7 @@ def build_dataset(seed: int = 42, size: int = 50) -> Dataset:
     """Build the fictional dataset. Pure and deterministic for a given seed.
 
     The fixed demo profiles P001–P007 always exist; the rest up to `size` are generated.
+    P101–P103 (Hamburg appointment demo) are appended afterwards, so existing IDs stay stable.
     """
     rng = random.Random(seed)
     fake = Faker("de_DE")
@@ -313,6 +341,7 @@ def build_dataset(seed: int = 42, size: int = 50) -> Dataset:
     _benefits_for("P006", [2025, 2026], 4, rng, ds)
 
     _random_profiles(ds, max(0, size - len(ds.persons)), rng, fake)
+    _hamburg_demo_profiles(ds)
     _notices(ds)
     _contact_points(ds)
     return ds

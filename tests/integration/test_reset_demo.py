@@ -10,7 +10,7 @@ pytestmark = pytest.mark.integration
 async def test_reset_restores_seed(settings_demo):
     await add_callback_row("P005")
     report = await reset_demo(settings_demo)
-    assert await count_all_callbacks("P005") == 0 and await count_persons() == 50
+    assert await count_all_callbacks("P005") == 0 and await count_persons() == 53
     assert set(report.topics_recreated) == {t.value for t in Topic}
     assert {"callback_request", "audit_outbox", "master_data_history"} <= \
         set(report.tables_truncated)

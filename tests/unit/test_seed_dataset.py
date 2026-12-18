@@ -17,7 +17,7 @@ def test_dataset_is_deterministic_and_has_demo_profiles():
 
 def test_full_dataset_shape():
     ds = build_dataset()
-    assert len(ds.persons) == 50 and len({p.insurance_number for p in ds.persons}) == 50
+    assert len(ds.persons) == 53 and len({p.insurance_number for p in ds.persons}) == 53
     assert sum(not p.has_car for p in ds.persons) >= 5
     assert any(r.relation == "mother" and r.person_id == "P005" and r.related_person_id == "P006"
                for r in ds.relations)
@@ -49,4 +49,4 @@ def test_random_profiles_are_varied():
 
 
 def test_size_parameter_honoured():
-    assert len(build_dataset(size=10).persons) == 10
+    assert len(build_dataset(size=10).persons) == 10 + 3  # plus P101-P103
