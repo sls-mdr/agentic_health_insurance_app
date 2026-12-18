@@ -200,10 +200,22 @@ scripts/export_exam.py          # kopiert Paket + Hülle + Tests + Doku ins Prü
 
 **Praxen**
 
-- 12 erfundene Praxen in 6 Fachgebieten: Allgemeinmedizin, Orthopädie, Dermatologie, HNO,
+- 20 erfundene Praxen in 6 Fachgebieten: Allgemeinmedizin, Orthopädie, Dermatologie, HNO,
   Augenheilkunde, Gynäkologie.
-- Je Fachgebiet gibt es 2 Praxen in unterschiedlichen Bezirken, damit sich die Fahrzeiten
-  sichtbar unterscheiden.
+- **Allgemeinmedizin: 10 Praxen.** Hausarztpraxen sind in der Realität viel häufiger als
+  Facharztpraxen.
+  - Sie verteilen sich über die Bezirke: mindestens je eine in Eimsbüttel, HafenCity/Mitte,
+    Wandsbek und Altona/Ottensen, die übrigen in weiteren Stadtteilen (z. B. Barmbek,
+    Winterhude, Eppendorf, St. Georg, Harburg, Bergedorf).
+  - So findet jede Demo-Person mehrere Hausarztpraxen in unterschiedlicher Entfernung.
+  - Mindestens zwei davon sprechen Englisch (für P010).
+- **Die anderen fünf Fachgebiete: je 2 Praxen** in unterschiedlichen Bezirken, damit sich die
+  Fahrzeiten sichtbar unterscheiden.
+- `search_practices` liefert weiter höchstens 5 Praxen an `calculate_travel_options`
+  (Abschnitt 6.6). Bei Allgemeinmedizin wählt es vorher aus:
+  - bekannte Praxen zuerst,
+  - danach die nach Luftlinie nächsten zum Startort.
+  - Die Luftlinie wird lokal gerechnet, ohne externen Aufruf.
 - Jede Praxis hat:
   - einen erfundenen Namen,
   - eine echte Straße nahe einer echten Haltestelle,
