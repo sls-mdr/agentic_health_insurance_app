@@ -28,7 +28,8 @@ class Settings(BaseSettings):
     # the Streamlit container's IP, so this is also the cap for the whole UI.
     rate_limit_ip_capacity: int = 60
     rate_limit_ip_refill_per_s: float = 1.0
-    rag_min_score: float = 0.35
+    # gate before the LLM grader; measured in docs/rag_tuning.md (recalibrate per embedding)
+    rag_min_score: float = 0.45
     # vector search plus BM25 keyword search, fused with RRF (docs/hybrid_search.md)
     rag_hybrid: bool = True
     model_timeout_s: float = 60.0
