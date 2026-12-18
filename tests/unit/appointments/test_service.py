@@ -314,6 +314,32 @@ async def test_book_unknown_slot(svc):
         await svc.book("P101", BookAppointmentArgs(slot_id="nonsense"), "idem-1")
 
 
+async def test_book_rejects_unknown_practice(svc, events, store):
+    # the generator yields slots for any prefix; the practice must exist in the store
+    from appointments.slots import generate_slots
+
+    fake = generate_slots("PR-FOO", TODAY + timedelta(days=3))[0].id
+    with pytest.raises(AppointmentError, match="slot_unknown"):
+        await svc.book("P101", BookAppointmentArgs(slot_id=fake), "idem-1")
+    with pytest.raises(AppointmentError, match="slot_unknown"):
+        await svc.booking_summary("P101", BookAppointmentArgs(slot_id=fake), "en")
+    assert await store.bookings("P101") == []
+    assert not any(e == "appointment.booked" for e, _ in events)
+
+
+async def test_book_rejects_slot_beyond_horizon(svc, store):
+    from appointments.slots import generate_slots
+
+    late = generate_slots("PR-GP-01", TODAY + timedelta(days=17))[0].id  # Mon after horizon
+    with pytest.raises(AppointmentError, match="slot_unknown"):
+        await svc.book("P101", BookAppointmentArgs(slot_id=late), "idem-1")
+    assert await store.bookings("P101") == []
+    last_ok = generate_slots("PR-GP-01", TODAY + timedelta(days=13))[-1].id  # Thu in horizon
+    assert (await svc.book("P101", BookAppointmentArgs(slot_id=last_ok), "idem-2"))[
+        "status"
+    ] == "booked"
+
+
 async def test_cancel(svc, events):
     booked = await svc.book("P101", BookAppointmentArgs(slot_id=_free_slot()), "idem-1")
     r = await svc.cancel("P101", CancelAppointmentArgs(booking_id=booked["booking_id"]))

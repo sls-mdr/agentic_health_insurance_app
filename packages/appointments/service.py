@@ -69,6 +69,12 @@ def _parse_slot(slot_id: str) -> Slot:
     raise AppointmentError("slot_unknown")
 
 
+def _horizon(now: datetime) -> datetime:
+    """End of the bookable window: midnight at today + HORIZON_DAYS (Europe/Berlin)."""
+    today = now.astimezone(TZ).date()
+    return datetime.combine(today + timedelta(days=HORIZON_DAYS), time(0), TZ)
+
+
 def _is_valid_start(loc: StartLocation, info: PersonInfo) -> bool:
     """A start is unknown if the master address changed or is newer than the location."""
     ref = info.current_address_ref.get(loc.kind)
@@ -277,7 +283,7 @@ class AppointmentService:
     async def search_appointments(self, person_id: str, args: SearchAppointmentsArgs) -> dict:
         now = self._clock().astimezone(TZ)
         today = now.date()
-        horizon = datetime.combine(today + timedelta(days=HORIZON_DAYS), time(0), TZ)
+        horizon = _horizon(now)
         start, end, clipped = self._window(args.date_from, args.date_to, now, today, horizon)
         time_of_day = args.time_of_day or (await self._facts(person_id)).get(
             "preferred_time_of_day"
@@ -350,10 +356,17 @@ class AppointmentService:
             return hour >= 12
         return True
 
+    async def _resolve_slot(self, slot_id: str) -> tuple[Slot, Practice]:
+        """A bookable slot belongs to a known practice and starts before the horizon."""
+        slot = _parse_slot(slot_id)
+        practice = await self._store.practice(slot.practice_id)
+        if practice is None or slot.start >= _horizon(self._clock()):
+            raise AppointmentError("slot_unknown")
+        return slot, practice
+
     async def book(self, person_id: str, args: BookAppointmentArgs, idempotency_key: str) -> dict:
-        slot = _parse_slot(args.slot_id)
+        slot, practice = await self._resolve_slot(args.slot_id)
         booking, created = await self._store.book(person_id, slot, idempotency_key, self._clock())
-        practice = await self._store.practice(booking.practice_id)
         if created:
             await self._emit(
                 "appointment.booked",
@@ -366,7 +379,7 @@ class AppointmentService:
             )
         return {
             "booking_id": booking.id,
-            "practice": practice.name if practice else booking.practice_id,
+            "practice": practice.name,
             "practice_id": booking.practice_id,
             "when": booking.start.astimezone(TZ),
             "status": "booked" if created else "already_booked",
@@ -425,8 +438,7 @@ class AppointmentService:
         return {"key": args.key, "value": fact.value if fact else None, "status": action}
 
     async def booking_summary(self, person_id: str, args: BookAppointmentArgs, lang: Lang) -> str:
-        slot = _parse_slot(args.slot_id)
-        practice = await self._store.practice(slot.practice_id)
+        slot, practice = await self._resolve_slot(args.slot_id)
         cached = self._travel_cache.get(person_id)
         start_kind = args.start or (cached["start"] if cached else None)
         legs: list[TravelLeg] = []
@@ -440,7 +452,7 @@ class AppointmentService:
         return tt(
             "confirm.booking",
             lang,
-            practice=practice.name if practice else slot.practice_id,
+            practice=practice.name,
             when=when,
             start=tt(f"label.start.{start_kind}", lang) if start_kind else _DASH,
             mode=tt(f"label.mode.{mode}", lang) if mode else _DASH,
