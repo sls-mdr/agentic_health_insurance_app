@@ -72,6 +72,7 @@ TEMPLATES: dict[str, str] = {
     # security-events
     "input.validation.failed": "Eingabe abgelehnt ({code})",
     "security.crisis.detected": "Krisenhinweis erkannt ({source})",
+    "security.crisis.hint_shown": "Krisenwort erkannt, Frage beantwortet, Hilfe-Hinweis gezeigt",
     "security.injection.detected": "Manipulationsversuch erkannt ({source})",
     "security.foreign_profile.denied": "Zugriff auf fremde Daten verweigert ({source})",
     "security.tool.denied": "Tool-Aufruf verweigert ({use_case})",

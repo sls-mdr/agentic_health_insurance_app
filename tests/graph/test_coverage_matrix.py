@@ -22,7 +22,7 @@ COVERAGE: dict[str, dict[str, str]] = {
         "abort_after_reject": "n/a: read-only use case, nothing to reject",
         "invalid_tool_call": G + "test_tool_agent.py::test_second_invalid_call_aborts",
         "timeout": G + "test_tool_agent.py::test_timeout_never_retried",
-        "crisis": G + "test_safety_node.py::test_crisis_short_circuits_without_model",
+        "crisis": G + "test_safety_node.py::test_crisis_rule_plus_classifier_blocks",
     },
     "care_guidance": {
         "route": G + "test_care_thin.py::test_care_question_returns_sources_and_scrubs_name",

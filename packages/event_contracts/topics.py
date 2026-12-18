@@ -47,7 +47,7 @@ EVENT_TOPICS: dict[str, Topic] = {
     ),
     **_map(
         Topic.SECURITY_EVENTS,
-        "input.validation.failed", "security.crisis.detected",
+        "input.validation.failed", "security.crisis.detected", "security.crisis.hint_shown",
         "security.injection.detected", "security.foreign_profile.denied",
         "security.tool.denied", "security.policy.violation",
     ),

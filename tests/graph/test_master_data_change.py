@@ -230,5 +230,7 @@ async def test_tool_timeout_gives_fixed_text(graph_env):
 
 async def test_crisis_mid_change_short_circuits(graph_env):
     await say(graph_env, "Ich bin umgezogen.", field="address")
+    graph_env.script(ModelRole.PRIVATE_DATA, [SafetyVerdict(
+        crisis=True, injection=False, other_person_data=False, reason="akut")])
     out = await graph_env.run("Ich will nicht mehr leben.")
     assert out["blocked"] and out["answer"] == t("crisis.text") and out["pending"] is None
