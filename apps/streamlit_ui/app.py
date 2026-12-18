@@ -1,5 +1,6 @@
 """Streamlit chat UI. Run: streamlit run apps/streamlit_ui/app.py"""
 
+import httpx
 import streamlit as st
 
 from domain.texts import t
@@ -41,8 +42,15 @@ def _select_profile(client) -> str:
     person = st.sidebar.selectbox("Profil", list(labels), format_func=labels.get)
     st.session_state["person_name"] = next(p.display_name for p in profiles if p.id == person)
     if st.session_state.get("person") != person:
+        try:
+            session = client.create_session(person)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code != 429:
+                raise
+            st.error(t("errors.rate_limited"))
+            st.stop()
         st.session_state["person"] = person
-        st.session_state["session"] = client.create_session(person)
+        st.session_state["session"] = session
         st.session_state["history"] = []
         st.session_state["document_id"] = None
     return person

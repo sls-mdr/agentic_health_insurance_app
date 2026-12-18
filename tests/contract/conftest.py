@@ -95,6 +95,20 @@ def client_low_limit(settings_stub):
 
 
 @pytest.fixture
+def client_low_ip_limit(settings_stub):
+    low = settings_stub.model_copy(update={"rate_limit_ip_capacity": 5,
+                                           "rate_limit_ip_refill_per_s": 0.0})
+
+    async def build(app) -> AppState:
+        env = await GraphEnv.create(low)
+        env.script(ModelRole.PRIVATE_DATA, benefit_script() * 4)
+        return AppState.from_graph_env(env, today=lambda: TODAY)
+
+    with TestClient(create_app(state_builder=build)) as c:
+        yield c
+
+
+@pytest.fixture
 def client_rag(settings_stub):
     from tests.fakes import FakeKnowledgeStore
     from tests.support.graph_env import script_care_rag
