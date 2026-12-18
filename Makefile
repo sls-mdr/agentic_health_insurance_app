@@ -4,7 +4,7 @@ COMPOSE = $(COMPOSE_BASE) --profile kafka
 
 .PHONY: up up-light down logs test test-int e2e lint reset-demo demo-check worker-stop worker-start \
 	kafka-pause kafka-resume kafka-lag kafka-replay db-demo \
-	knowledge-check knowledge-update knowledge-ingest
+	knowledge-check knowledge-update knowledge-ingest travel-smoke
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -63,3 +63,6 @@ knowledge-update:
 	$(MAKE) knowledge-ingest
 knowledge-ingest:
 	$(COMPOSE_BASE) run --rm --build --no-deps migration python infra/seed/ingest_knowledge.py
+# one request per mode against the public Transitous and OSRM services
+travel-smoke:
+	uv run python scripts/travel_smoke.py

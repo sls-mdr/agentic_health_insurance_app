@@ -1,0 +1,40 @@
+{
+ "code": "Ok",
+ "routes": [
+  {
+   "legs": [
+    {
+     "steps": [],
+     "weight": 3921.4,
+     "summary": "",
+     "duration": 622.9,
+     "distance": 5518.7
+    }
+   ],
+   "weight_name": "routability",
+   "weight": 3921.4,
+   "duration": 622.9,
+   "distance": 5518.7
+  }
+ ],
+ "waypoints": [
+  {
+   "hint": "qto9hK3aPYRhAAAAAAAAAAAAAAAAAAAA6tehQQAAAAAAAAAAAAAAADEAAAAAAAAAAAAAAAAAAADeKgEAwoKYAA_4MAP4gpgAiPgwAwAAPwUAAAAA",
+   "location": [
+    9.994946,
+    53.540879
+   ],
+   "name": "",
+   "distance": 13.93488874
+  },
+  {
+   "hint": "a_lfgA0_-4wxAAAAAwAAAEYAAAAZAAAA4AAEQsDlsj8gxTxC_4uHQTEAAAADAAAARgAAABkAAADeKgEA8d2XANd3MQPo3pcAcHkxAwQAHxIAAAAA",
+   "location": [
+    9.952753,
+    53.573591
+   ],
+   "name": "Tornquiststra\u00dfe",
+   "distance": 48.37171298
+  }
+ ]
+}

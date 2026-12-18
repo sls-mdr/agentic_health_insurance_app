@@ -1,0 +1,40 @@
+{
+ "code": "Ok",
+ "routes": [
+  {
+   "legs": [
+    {
+     "steps": [],
+     "weight": 1349.7,
+     "summary": "",
+     "duration": 1349.7,
+     "distance": 6823.5
+    }
+   ],
+   "weight_name": "duration",
+   "weight": 1349.7,
+   "duration": 1349.7,
+   "distance": 6823.5
+  }
+ ],
+ "waypoints": [
+  {
+   "hint": "qHvAgnhdy4oAAAAAMgAAAAAAAAAbAgAAAAAAADx1BkEAAAAA6DF8QgAAAAAyAAAAAAAAABsCAABrEwAAuIKYADn4MAP4gpgAiPgwAwAAfxAAAAAA",
+   "location": [
+    9.994936,
+    53.540921
+   ],
+   "name": "",
+   "distance": 9.763288985
+  },
+  {
+   "hint": "aVLamWtS2plVAAAAvgEAAHkAAAAAAAAAC_llQSg5lEKNPKJBAAAAAFUAAAC-AQAAeQAAAAAAAABrEwAADd6XAAZ4MQPo3pcAcHkxAw4A3wYAAAAA",
+   "location": [
+    9.952781,
+    53.573638
+   ],
+   "name": "",
+   "distance": 42.82171303
+  }
+ ]
+}
