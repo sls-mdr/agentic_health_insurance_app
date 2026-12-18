@@ -1,11 +1,17 @@
-COMPOSE = docker compose -f infra/compose/docker-compose.yml --env-file .env
+COMPOSE_BASE = docker compose -f infra/compose/docker-compose.yml --env-file .env
+# full stack by default; `make up-light` starts without the Kafka profile
+COMPOSE = $(COMPOSE_BASE) --profile kafka
 
-.PHONY: up down logs test test-int e2e lint reset-demo demo-check worker-stop worker-start \
+.PHONY: up up-light down logs test test-int e2e lint reset-demo demo-check worker-stop worker-start \
 	kafka-pause kafka-resume kafka-lag kafka-replay db-demo \
 	knowledge-check knowledge-update knowledge-ingest
 
 up:
 	$(COMPOSE) up -d --build --wait
+# core chat flow only: postgres, chromadb, migration, orchestrator-api, streamlit-ui.
+# Events still go to audit_outbox; a later `make up` publishes them to Kafka.
+up-light:
+	KAFKA_ENABLED=false $(COMPOSE_BASE) up -d --build --wait
 down:
 	$(COMPOSE) down
 logs:
@@ -51,8 +57,9 @@ db-demo:
 knowledge-check:
 	uv run python scripts/check_knowledge.py
 # writes the changed texts, then embeds only the changed chunks; review the git diff
+# knowledge-ingest needs a running Chroma (make up or make up-light), never starts Kafka
 knowledge-update:
 	-uv run python scripts/check_knowledge.py --update
 	$(MAKE) knowledge-ingest
 knowledge-ingest:
-	$(COMPOSE) run --rm --build migration python infra/seed/ingest_knowledge.py
+	$(COMPOSE_BASE) run --rm --build --no-deps migration python infra/seed/ingest_knowledge.py

@@ -1,5 +1,10 @@
 name: kk-app
 
+# Two ways to run (see README, "Quick start"):
+#   make up        everything, incl. Kafka, Kafbat UI, outbox/service worker, service cockpit
+#   make up-light  only postgres, chromadb, migration, orchestrator-api, streamlit-ui
+# The services marked with profiles: [kafka] only start with --profile kafka.
+
 x-app-env: &app-env
   DATABASE_URL: postgresql+psycopg://kk:kk@postgres:5432/kk
   CHECKPOINT_DB_URL: postgresql://kk:kk@postgres:5432/kk
@@ -34,6 +39,7 @@ services:
       retries: 20
 
   kafka:
+    profiles: [kafka]
     image: apache/kafka:3.9.1
     ports: ["9094:9094"]
     environment:
@@ -63,6 +69,7 @@ services:
       start_period: 15s
 
   kafbat-ui:
+    profiles: [kafka]
     image: ghcr.io/kafbat/kafka-ui:v1.4.2
     ports: ["8080:8080"]
     environment:
@@ -77,12 +84,15 @@ services:
     image: kk-app:local
     command: ["python", "infra/seed/migrate_and_seed.py"]
     env_file: ../../.env
-    environment: *app-env
+    environment:
+      <<: *app-env
+      KAFKA_ENABLED: ${KAFKA_ENABLED:-true}
     volumes: ["../../knowledge:/app/knowledge:ro"]
     restart: "no"
     depends_on:
       postgres: {condition: service_healthy}
-      kafka: {condition: service_healthy}
+      # not required: in light mode there is no Kafka, the migration skips the topics
+      kafka: {condition: service_healthy, required: false}
       chromadb: {condition: service_healthy}
 
   orchestrator-api:
@@ -119,6 +129,7 @@ services:
 
   # Publishes audit_outbox to Kafka in order. Run exactly one instance (event order).
   outbox-worker:
+    profiles: [kafka]
     image: kk-app:local
     command: ["python", "-m", "outbox_worker"]
     environment: *app-env
@@ -131,6 +142,7 @@ services:
   # Reads every Kafka topic as consumer group "service-cockpit" and keeps the service
   # cockpit's read model in Postgres. The chat app does not depend on it.
   service-worker:
+    profiles: [kafka]
     image: kk-app:local
     command: ["python", "-m", "service_worker"]
     environment: *app-env
@@ -141,6 +153,7 @@ services:
       migration: {condition: service_completed_successfully}
 
   service-cockpit:
+    profiles: [kafka]
     image: kk-app:local
     command: ["streamlit", "run", "apps/service_cockpit/app.py", "--server.port=8502", "--server.address=0.0.0.0", "--server.headless=true", "--browser.gatherUsageStats=false"]
     environment: *app-env
