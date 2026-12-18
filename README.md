@@ -8,7 +8,8 @@ external effect happens, and records every step as an event for Kafka.
 
 **Status:** Phase 1 is done. Phase 2 is partly done: transactional outbox, idempotent writes
 and master-data changes work; the confirmed profile memory is still open. **Kafka talk:** start
-with the [guide](docs/kafka/README.md) and the [demo script](docs/demo_script.md).
+with the [guide](docs/kafka/README.md) and the [demo script](docs/demo_script.md). **RAG talk:**
+start with the [RAG guide](docs/rag/README.md) (architecture, learnings, slides).
 
 > **All data is fictional.** Persons, notices, contact points and leaflets are invented for
 > training purposes. The app gives no diagnosis, no individual treatment advice and no legal
@@ -59,7 +60,7 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 | Export as PDF, CSV, JSON | Medium | ✅ JSON and CSV (plus Markdown) |
 | Rate limiting and key management | Medium | ✅ token buckets per insured person and per client IP, key only in `.env`, redacted logs |
 | Logging and monitoring | Medium | ✅ structlog JSON, Kafka audit trail, Kafbat UI |
-| RAG evaluation with RAGAs | Hard | ✅ [results](#evaluation) |
+| RAG evaluation with RAGAs | Hard | ✅ [results](#evaluation), [how the numbers come about](docs/rag_evaluation_explained.html) |
 | Hybrid search (vector + BM25, RRF) | Hard | ✅ [`docs/hybrid_search.md`](docs/hybrid_search.md) |
 | Multilinguality, tools as MCP server | Hard | ⏭ Phase 4 |
 | Real-time knowledge updates (we check weekly instead), auth, remote MCP, A/B tests, analytics dashboard | – | ❌ out of scope |
