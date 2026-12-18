@@ -21,8 +21,13 @@ class Settings(BaseSettings):
     chroma_host: str = "localhost"
     chroma_port: int = 8001
     kafka_bootstrap: str = "localhost:9094"
+    # per insured person: a burst of 10 messages, then one every 5 s
     rate_limit_capacity: int = 10
     rate_limit_refill_per_s: float = 0.2
+    # per client IP, across all profiles and sessions. Behind Streamlit every browser shares
+    # the Streamlit container's IP, so this is also the cap for the whole UI.
+    rate_limit_ip_capacity: int = 60
+    rate_limit_ip_refill_per_s: float = 1.0
     rag_min_score: float = 0.35
     model_timeout_s: float = 60.0
     model_max_retries: int = 2

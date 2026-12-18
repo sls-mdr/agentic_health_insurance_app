@@ -70,7 +70,7 @@ sequenceDiagram
     participant T as Tools / Postgres
     participant K as Outbox (then Kafka)
     UI->>API: POST /chat (session, person, message, document_id)
-    API->>API: 404 / 403 foreign profile / 429 rate limit
+    API->>API: 429 per IP / 404 / 403 foreign profile / 429 per person
     API->>G: astream(updates + custom, subgraphs)
     G->>K: customer.message.received (no text)
     G->>G: validate_input (empty, > 2,000 chars, control chars)
