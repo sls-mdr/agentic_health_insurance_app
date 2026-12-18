@@ -74,7 +74,8 @@ async def _recreate_topics(bootstrap: str) -> list[str]:
 
 async def reset_demo(settings: InfraSettings) -> ResetReport:
     tables = await _truncate_and_seed(settings.database_url)
-    topics = await _recreate_topics(settings.kafka_bootstrap)
+    topics = (await _recreate_topics(settings.kafka_bootstrap)
+              if settings.kafka_enabled else [])
     return ResetReport(tables_truncated=tables, topics_recreated=topics)
 
 

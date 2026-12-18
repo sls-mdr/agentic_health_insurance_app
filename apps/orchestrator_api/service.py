@@ -99,20 +99,31 @@ class UploadRejected(Exception):
 class ChatService:
     def __init__(self, graph: Any, deps: GraphDeps, session_factory: Any,
                  today: Callable[[], date] = date.today,
-                 rate_limiter: RateLimiter | None = None) -> None:
+                 rate_limiter: RateLimiter | None = None,
+                 ip_rate_limiter: RateLimiter | None = None) -> None:
         self._graph = graph
         self._deps = deps
         self._session_factory = session_factory
         self._today = today
         self._locks: dict[str, asyncio.Lock] = {}
-        self._limiter = rate_limiter or RateLimiter(deps.settings.rate_limit_capacity,
-                                                    deps.settings.rate_limit_refill_per_s)
+        settings = deps.settings
+        # per insured person, not per session: a new session must not reset the limit
+        self._limiter = rate_limiter or RateLimiter(settings.rate_limit_capacity,
+                                                    settings.rate_limit_refill_per_s)
+        # per client IP: cycling through profiles or sessions does not escape it
+        self._ip_limiter = ip_rate_limiter or RateLimiter(settings.rate_limit_ip_capacity,
+                                                          settings.rate_limit_ip_refill_per_s)
 
     async def list_profiles(self):
         async with self._session_factory() as s:
             return await ProfileRepository(s).list_profiles()
 
-    async def create_session(self, person_id: str) -> SessionInfo:
+    def _check_ip(self, client_ip: str | None) -> None:
+        if client_ip is not None and not self._ip_limiter.allow(client_ip):
+            raise RateLimited(client_ip)
+
+    async def create_session(self, person_id: str, client_ip: str | None = None) -> SessionInfo:
+        self._check_ip(client_ip)
         async with self._session_factory() as s:
             if await ProfileRepository(s).get(person_id) is None:
                 raise NotFound(person_id)
@@ -139,9 +150,10 @@ class ChatService:
             return await DocumentRepository(s).list_for(info.insured_person_id)
 
     async def upload_document(self, session_id: str, insured_person_id: str, filename: str,
-                              content_type: str, data: bytes) -> DocumentSummary:
+                              content_type: str, data: bytes,
+                              client_ip: str | None = None) -> DocumentSummary:
         """Validate, extract, screen and store an uploaded notice (Spec 4.8, design 6.1)."""
-        info = await self.authorize(session_id, insured_person_id)
+        info = await self.authorize(session_id, insured_person_id, client_ip)
         ctx = EventContext(correlation_id=uuid4().hex, conversation_id=info.conversation_id,
                            insured_person_id=info.insured_person_id)
         problem = validate_upload(filename, content_type, len(data))
@@ -173,8 +185,11 @@ class ChatService:
                    data_classification="sensitive")
         return summary
 
-    async def authorize(self, session_id: str, insured_person_id: str) -> SessionInfo:
-        """Runs before any graph work: 404 unknown session, 403 foreign profile, 429."""
+    async def authorize(self, session_id: str, insured_person_id: str,
+                        client_ip: str | None = None) -> SessionInfo:
+        """Runs before any graph work: 429 per IP, 404 unknown session, 403 foreign profile,
+        429 per insured person."""
+        self._check_ip(client_ip)
         info = await self.get_session(session_id)
         if info is None:
             raise NotFound(session_id)
@@ -185,8 +200,8 @@ class ChatService:
                        {"source": "session_check"}, actor_type="system",
                        data_classification="internal")
             raise ForeignProfile(session_id)
-        if not self._limiter.allow(session_id):
-            raise RateLimited(session_id)
+        if not self._limiter.allow(info.insured_person_id):
+            raise RateLimited(info.insured_person_id)
         return info
 
     async def stream_message(self, req: ChatRequest) -> AsyncIterator[dict]:
@@ -206,13 +221,14 @@ class ChatService:
         async for line in self._run(state_in, info, turn):
             yield line
 
-    async def start_confirmation(self, req: ConfirmRequest) -> AsyncIterator[dict]:
+    async def start_confirmation(self, req: ConfirmRequest,
+                                 client_ip: str | None = None) -> AsyncIterator[dict]:
         """Validate that exactly this confirmation is pending, then return the stream.
 
         A per-conversation lock is held until the stream ends, so a double click
         sees no pending confirmation and gets ConfirmationNotPending (HTTP 409).
         """
-        info = await self.authorize(req.session_id, req.insured_person_id)
+        info = await self.authorize(req.session_id, req.insured_person_id, client_ip)
         lock = self._locks.setdefault(info.conversation_id, asyncio.Lock())
         await lock.acquire()
         try:
