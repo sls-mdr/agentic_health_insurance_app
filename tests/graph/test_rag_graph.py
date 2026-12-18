@@ -128,3 +128,52 @@ async def test_queries_run_concurrently_and_keep_their_order(graph_env):
     assert env.store.queries_count == 5
     assert elapsed < 0.6, f"retrieval looks sequential: {elapsed:.2f} s"
     assert list(res.trace.hits_per_query) == ["Frist?", *variants, "Rechtsbehelfe"]
+
+
+class HybridStore:
+    """Vector search misses § 86; the keyword list finds it."""
+
+    def __init__(self):
+        from tests.fakes import FakeKnowledgeStore, make_hit
+
+        self._vector = FakeKnowledgeStore()
+        self.keyword_hit = make_hit("legal_knowledge:sgg86:000", 0.41, section="§ 86 SGG",
+                                    title="§ 86 Neuer Verwaltungsakt (SGG)")
+        self.hybrid_calls = 0
+
+    async def hybrid_query(self, name, text, k, where=None):
+        self.hybrid_calls += 1
+        return await self._vector.query(name, text, k, where), [self.keyword_hit]
+
+
+async def test_hybrid_adds_a_keyword_list_per_query(graph_env):
+    from tests.graph.conftest import RagEnv
+
+    store = HybridStore()
+    env = RagEnv(graph_env, store)
+    env.script(ModelRole.PRIVATE_DATA, [ContextGrade(sufficient=True, reason="ok"),
+                                        AIMessage("A [1].")])
+    res = await env.run(RagRequest(question="§ 86 SGG", history=[], collection="legal_knowledge",
+                                   use_case=UseCase.NOTICE_OBJECTION, use_translation=False))
+    assert list(res.trace.hits_per_query) == ["§ 86 SGG", "§ 86 SGG · Stichwortsuche"]
+    assert "§ 86 SGG" in [h.section for h in res.trace.fused]
+    assert store.hybrid_calls == 1
+    event = graph_env.event("rag.retrieval.completed")
+    assert event.payload["queries"] == 1 and event.payload["keyword_lists"] == 1
+
+
+async def test_hybrid_can_be_switched_off(graph_env):
+    from tests.fakes import FakeKnowledgeStore
+    from tests.graph.conftest import RagEnv
+
+    class Both(HybridStore):
+        async def query(self, name, text, k, where=None):
+            return await FakeKnowledgeStore().query(name, text, k, where)
+
+    graph_env.deps.settings = graph_env.settings.model_copy(update={"rag_hybrid": False})
+    store = Both()
+    env = RagEnv(graph_env, store)
+    env.script(ModelRole.PRIVATE_DATA, [ContextGrade(sufficient=True, reason="ok"),
+                                        AIMessage("A [1].")])
+    res = await env.run(simple_legal_request(use_translation=False))
+    assert list(res.trace.hits_per_query) == ["Frist?"] and store.hybrid_calls == 0

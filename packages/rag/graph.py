@@ -138,24 +138,42 @@ def _queries(state: RagState) -> list[str]:
     return list(dict.fromkeys(queries))  # keep order, drop duplicates
 
 
+KEYWORD_SUFFIX = " · Stichwortsuche"
+
+
 async def retrieve(state: RagState, runtime: Runtime[TurnContext]) -> dict:
+    """Vector search per query; with hybrid search also a BM25 keyword list per query.
+    Every list goes into Reciprocal Rank Fusion as its own ranking."""
     turn, req = runtime.context, _req(state)
     store = turn.deps.store
     if store is None:
         raise RuntimeError("knowledge store not configured")
+    hybrid = turn.deps.settings.rag_hybrid and hasattr(store, "hybrid_query")
+    where = {"lang": "de"}
+
+    async def search(q: str) -> tuple[list, list]:
+        if hybrid:
+            return await store.hybrid_query(req.collection, q, req.k_per_query, where=where)
+        return await store.query(req.collection, q, req.k_per_query, where=where), []
+
     queries = _queries(state)
     # The queries are independent: run them concurrently. Each one is an embedding call
     # (network round trip to OpenRouter) plus a Chroma lookup, so the step now takes about
     # as long as the slowest query instead of the sum of all. gather keeps the order.
-    results = await asyncio.gather(*(
-        store.query(req.collection, q, req.k_per_query, where={"lang": "de"})
-        for q in queries))
-    per_query = {q: [h.model_dump() for h in hits] for q, hits in zip(queries, results)}
+    results = await asyncio.gather(*(search(q) for q in queries))
+    per_query: dict[str, list[dict]] = {}
+    keyword_lists = 0
+    for q, (vector_hits, keyword_hits) in zip(queries, results):
+        per_query[q] = [h.model_dump() for h in vector_hits]
+        if keyword_hits:
+            per_query[q + KEYWORD_SUFFIX] = [h.model_dump() for h in keyword_hits]
+            keyword_lists += 1
     all_hits = [h for hits in per_query.values() for h in hits]
     top = max((h["score"] for h in all_hits), default=0.0)
     await turn.emit("rag.retrieval.completed",
-                    {"collection": req.collection, "queries": len(per_query),
-                     "hits": len(all_hits), "top_score": round(top, 4)},
+                    {"collection": req.collection, "queries": len(per_query) - keyword_lists,
+                     "keyword_lists": keyword_lists, "hits": len(all_hits),
+                     "top_score": round(top, 4)},
                     actor_type="agent", data_classification="internal")
     _write("retrieve", {"hits_per_query": {
         q: [{"title": h["metadata"]["title"], "section": h["metadata"]["section"],
