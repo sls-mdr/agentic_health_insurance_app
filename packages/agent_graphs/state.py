@@ -19,6 +19,7 @@ class MainState(TypedDict, total=False):
     pending: dict | None
     decision: dict | None
     blocked: bool
+    crisis_hint: bool  # a crisis term occurred, the classifier did not block: add help text
     care: dict
     notice: dict
     master_data: dict  # open draft: {"field", "proposed"} or empty
@@ -28,7 +29,7 @@ class MainState(TypedDict, total=False):
 
 PER_TURN_RESET: dict = {
     "answer": None, "sources": [], "tool_results": [], "rag_trace": None,
-    "blocked": False, "intent": None,
+    "blocked": False, "crisis_hint": False, "intent": None,
     # a new message abandons any open confirmation (a later confirm gets 409)
     "pending": None, "decision": None,
 }

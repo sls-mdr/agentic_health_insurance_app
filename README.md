@@ -35,7 +35,7 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 | At least 3 tools | ✅ | 11 tools, see [Tools](#tools) |
 | Focused domain | ✅ | German statutory health and care insurance |
 | Domain-specific prompts | ✅ | [`packages/agent_graphs/prompts.py`](packages/agent_graphs/prompts.py) |
-| Security measures | ✅ | Confirmations, model policy, cloud filter, safety node, validation |
+| Security measures | ✅ | Confirmations, model policy, cloud filter, safety node (crisis words are a hint, the classifier decides), validation |
 | LangChain with OpenRouter | ✅ | [`packages/model_gateway/`](packages/model_gateway/) |
 | Error handling | ✅ | Gateway error mapping, tool retry/abort, fail-closed writes |
 | Input validation | ✅ | [`packages/security/input_validation.py`](packages/security/input_validation.py) |

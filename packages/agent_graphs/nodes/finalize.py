@@ -14,6 +14,10 @@ async def fallback(state: MainState, runtime: Runtime[TurnContext]) -> dict:
 
 async def finalize(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     answer = state.get("answer") or t("errors.internal")
+    if state.get("crisis_hint") and not state.get("blocked"):
+        # the question is answered, but the help numbers come first (OWASP LLM: a rule
+        # match is a signal, the classifier decides whether to block)
+        answer = f"{t('crisis.notice')}\n\n{answer}"
     await runtime.context.emit(
         "assistant.response.sent",
         {"chars": len(answer), "blocked": bool(state.get("blocked")),
