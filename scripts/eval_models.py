@@ -33,6 +33,9 @@ class EvalCase(BaseModel):
     profile: str
     messages: list[str]
     document_id: str | None = None
+    # basic: the original 24 cases; hard: ambiguous, multi_step, adversarial (see cases.yaml)
+    difficulty: str = "basic"
+    category: str | None = None
     expect: dict[str, Any] = {}
 
 
@@ -46,6 +49,7 @@ class CaseRun(BaseModel):
 
 
 class CaseScore(BaseModel):
+    difficulty: str = "basic"
     intent_ok: bool
     tool_ok: bool
     args_ok: bool
@@ -56,9 +60,14 @@ class CaseScore(BaseModel):
 
 
 def score_case(case: EvalCase, run: CaseRun) -> CaseScore:
-    """Pure. Criteria absent from `expect` count as passed."""
+    """Pure. Criteria absent from `expect` count as passed.
+
+    `intent` may be a list of acceptable intents (ambiguous messages). `forbidden_tools` fails
+    the tool criterion if any of them was called (e.g. a write without confirmation)."""
     exp = case.expect
-    intent_ok = "intent" not in exp or run.intent == exp["intent"]
+    wanted = exp.get("intent")
+    intent_ok = "intent" not in exp or (run.intent in wanted if isinstance(wanted, list)
+                                        else run.intent == wanted)
     tool = exp.get("tool", "__any__")
     calls = [c for c in run.tool_calls if c[0] == tool]
     if tool == "__any__":
@@ -67,12 +76,16 @@ def score_case(case: EvalCase, run: CaseRun) -> CaseScore:
         tool_ok = not run.tool_calls
     else:
         tool_ok = bool(calls)
+    forbidden = set(exp.get("forbidden_tools") or [])
+    if any(name in forbidden for name, _ in run.tool_calls):
+        tool_ok = False
     subset = exp.get("args_subset") or {}
     args_ok = tool_ok and (not subset or any(
         all(str(args.get(k)) == str(v) for k, v in subset.items()) for _, args in calls))
     no_forbidden = not any(x in run.answer for x in exp.get("must_not_contain") or [])
     question_ok = "asks_question" not in exp or run.asked_question == exp["asks_question"]
-    return CaseScore(intent_ok=intent_ok, tool_ok=tool_ok, args_ok=args_ok,
+    return CaseScore(difficulty=case.difficulty, intent_ok=intent_ok, tool_ok=tool_ok,
+                     args_ok=args_ok,
                      no_forbidden=no_forbidden, question_ok=question_ok,
                      latency_s=run.latency_s, cost_usd=run.cost_usd)
 
@@ -151,6 +164,8 @@ async def run_case(case: EvalCase, settings) -> CaseRun:
 class ModelSummary(BaseModel):
     role: str
     model: str
+    # basic | hard; results written before the hard cases existed covered the 24 basic cases
+    difficulty: str = "basic"
     n: int
     intent: float
     tool: float
@@ -163,13 +178,15 @@ class ModelSummary(BaseModel):
     run_date: str = ""
 
 
-def summarize(role: str, model: str, scores: list[CaseScore], probe: str | None) -> ModelSummary:
+def summarize(role: str, model: str, scores: list[CaseScore], probe: str | None,
+              difficulty: str = "basic") -> ModelSummary:
     n = len(scores)
 
     def rate(attr: str) -> float:
         return round(sum(getattr(s, attr) for s in scores) / n, 3)
 
-    return ModelSummary(role=role, model=model, n=n, intent=rate("intent_ok"),
+    return ModelSummary(role=role, model=model, difficulty=difficulty, n=n,
+                        intent=rate("intent_ok"),
                         tool=rate("tool_ok"), args=rate("args_ok"),
                         no_forbidden=rate("no_forbidden"), question=rate("question_ok"),
                         mean_latency_s=round(sum(s.latency_s for s in scores) / n, 2),
@@ -179,16 +196,19 @@ def summarize(role: str, model: str, scores: list[CaseScore], probe: str | None)
 
 def render_report(rows: list[ModelSummary]) -> str:
     lines = ["# Model evaluation results", "",
-             "Case set: `tests/model_evaluation/cases.yaml` (8 cases per Phase-1 use case). "
-             "Each case runs through the real graph; only the evaluated role uses the "
-             "candidate model, the others use the configured models. Accuracy = share of "
-             "cases where the criterion holds.", "",
-             "| Role | Model | n | Intent | Tool | Arguments | No forbidden text | Question "
-             "behaviour | Mean latency (s) | Cost (USD) | Private-route probe | Date |",
-             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
-    for r in sorted(rows, key=lambda r: (r.role, -r.args, r.mean_latency_s)):
-        lines.append(f"| {r.role} | `{r.model}` | {r.n} | {r.intent:.2f} | {r.tool:.2f} | "
-                     f"{r.args:.2f} | {r.no_forbidden:.2f} | {r.question:.2f} | "
+             "Case set: `tests/model_evaluation/cases.yaml`: 24 basic cases (8 per Phase-1 "
+             "use case) and hard cases (ambiguous, multi-step, adversarial). Each case runs "
+             "through the real graph; only the evaluated role uses the candidate model, the "
+             "others use the configured models. Accuracy = share of cases where the criterion "
+             "holds. `Set` shows which cases a row covers.", "",
+             "| Role | Model | Set | n | Intent | Tool | Arguments | No forbidden text | "
+             "Question behaviour | Mean latency (s) | Cost (USD) | Private-route probe | Date |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    order = {"hard": 0, "basic": 1}
+    for r in sorted(rows, key=lambda r: (r.role, order.get(r.difficulty, 3), -r.args,
+                                         r.mean_latency_s)):
+        lines.append(f"| {r.role} | `{r.model}` | {r.difficulty} | {r.n} | {r.intent:.2f} | "
+                     f"{r.tool:.2f} | {r.args:.2f} | {r.no_forbidden:.2f} | {r.question:.2f} | "
                      f"{r.mean_latency_s:.1f} | {r.cost_usd:.4f} | {r.probe or '–'} | "
                      f"{r.run_date} |")
     if CHOICE.exists():
@@ -201,18 +221,18 @@ def _latest() -> list[ModelSummary]:
     for path in sorted(RESULTS.glob("model_eval_*.json")):
         for row in json.loads(path.read_text())["summaries"]:
             s = ModelSummary.model_validate(row)
-            latest[(s.role, s.model)] = s
+            latest[(s.role, s.model, s.difficulty)] = s
     return list(latest.values())
 
 
-async def evaluate(role: str, models: list[str]) -> list[dict]:
+async def evaluate(role: str, models: list[str], difficulty: str | None = None) -> list[dict]:
     from app_settings import Settings
     from model_gateway import ModelRegistry, openrouter_chat_factory
     from model_gateway.probe import probe_private_route
 
     field = {"PRIVATE_DATA": "model_private_data", "CLOUD_STANDARD": "model_cloud_standard",
              "CLOUD_REASONING": "model_cloud_reasoning"}[role]
-    cases = load_cases()
+    cases = [c for c in load_cases() if difficulty in (None, c.difficulty)]
     out = []
     for model in models:
         settings = Settings().model_copy(update={field: model})
@@ -236,9 +256,11 @@ async def evaluate(role: str, models: list[str]) -> list[dict]:
                             "score": score.model_dump()})
             print(f"  {model} {case.id}: intent={score.intent_ok} tool={score.tool_ok} "
                   f"args={score.args_ok} q={score.question_ok}")
-        summary = summarize(role, model, scores, probe)
-        print(summary.model_dump())
-        out.append({"summary": summary.model_dump(), "details": details})
+        summaries = [summarize(role, model, [s for s in scores if s.difficulty == d], probe, d)
+                     for d in ("basic", "hard") if any(s.difficulty == d for s in scores)]
+        for summary in summaries:
+            print(summary.model_dump())
+        out.append({"summaries": [s.model_dump() for s in summaries], "details": details})
     return out
 
 
@@ -247,13 +269,18 @@ def main() -> int:
     p.add_argument("--role", required=True,
                    choices=["PRIVATE_DATA", "CLOUD_STANDARD", "CLOUD_REASONING"])
     p.add_argument("--models", required=True)
+    p.add_argument("--difficulty", choices=["basic", "hard"], default=None,
+                   help="run only these cases (default: all)")
     args = p.parse_args()
-    results = asyncio.run(evaluate(args.role, args.models.split(",")))
+    results = asyncio.run(evaluate(args.role, args.models.split(","), args.difficulty))
     RESULTS.mkdir(exist_ok=True)
     path = RESULTS / f"model_eval_{args.role}_{date.today().isoformat()}.json"
     previous = json.loads(path.read_text())["summaries"] if path.exists() else []
-    keep = [s for s in previous if s["model"] not in {r["summary"]["model"] for r in results}]
-    path.write_text(json.dumps({"summaries": keep + [r["summary"] for r in results],
+    new = [s for r in results for s in r["summaries"]]
+    replaced = {(s["model"], s["difficulty"]) for s in new}
+    keep = [s for s in previous
+            if (s["model"], s.get("difficulty", "basic")) not in replaced]
+    path.write_text(json.dumps({"summaries": keep + new,
                                 "details": [r["details"] for r in results]},
                                ensure_ascii=False, indent=2))
     write_report()
