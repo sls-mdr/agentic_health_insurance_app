@@ -37,8 +37,10 @@ Note: the first care set picked up image copyright captions from the BMG page; t
    confirmed by the project owner. `review_note` gives the reason per row.
 3. 21 handwritten replacement questions (`synthesizer: handwritten`, ids 101 ff.), written by
    Claude in the style of real member questions; references only from the knowledge texts,
-   reference contexts are the exact Chroma chunks. Human review pending:
-   [`human_review_handwritten.md`](human_review_handwritten.md).
+   reference contexts are the exact Chroma chunks. Reviewed 2026-12-18 in
+   [`human_review_handwritten.md`](human_review_handwritten.md): a **self-review by Claude**
+   at the owner's request (the human-review rule was waived for this step), 21 of 21 passed.
+   An independent human check of these rows is still worth doing.
 
 | Collection | Generated | Dropped | Handwritten | Kept |
 |---|---|---|---|---|
