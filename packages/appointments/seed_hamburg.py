@@ -3,7 +3,9 @@
 All names are invented; streets and stops are real, coordinates approximate.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from appointments.models import GeoPoint, Lang, Practice, PracticeContact
 
@@ -362,3 +364,96 @@ FACTS: list[tuple[str, str, str]] = [
     ("P102", "preferred_time_of_day", "morning"),
     ("P103", "preferred_language", "en"),
 ]
+
+
+async def seed_appointments(session: AsyncSession, *, person_rows: bool) -> None:
+    """Insert practices, locations, contacts and seed facts into an empty schema.
+
+    Only adds rows to ``session``; the caller commits. ``person_rows=True`` also writes
+    the ``person`` shell table (standalone use). Not an upsert: run once per schema.
+    """
+    from appointments.tables import (
+        person,
+        person_location,
+        practice,
+        practice_contact,
+        profile_fact,
+    )
+
+    await session.execute(
+        practice.insert(),
+        [
+            {
+                "id": p.id,
+                "name": p.name,
+                "specialty": p.specialty,
+                "street": p.street,
+                "postal_code": p.postal_code,
+                "district": p.district,
+                "stop": p.stop,
+                "lat": p.location.lat,
+                "lon": p.location.lon,
+                "languages": list(p.languages),
+                "accessible": p.accessible,
+            }
+            for p in PRACTICES
+        ],
+    )
+    if person_rows:
+        await session.execute(
+            person.insert(),
+            [
+                {
+                    "id": d["id"],
+                    "display_name": f"{d['first_name']} {d['last_name']}",
+                    "has_car": d["has_car"],
+                    "insurance_number": d["insurance_number"],
+                }
+                for d in DEMO_PERSONS
+            ],
+        )
+    locations = []
+    for d in DEMO_PERSONS:
+        for kind in ("home", "work"):
+            loc = d[kind]
+            if loc is None:
+                continue
+            locations.append(
+                {
+                    "person_id": d["id"],
+                    "kind": kind,
+                    "label": loc["district"],
+                    "street": loc["street"],
+                    "postal_code": loc["postal_code"],
+                    "district": loc["district"],
+                    "lat": loc["lat"],
+                    "lon": loc["lon"],
+                    "address_ref": f"A-{d['id']}-{kind}",
+                    "valid_from": date(2015, 1, 1),
+                }
+            )
+    await session.execute(person_location.insert(), locations)
+    await session.execute(
+        practice_contact.insert(),
+        [
+            {"person_id": c.person_id, "practice_id": c.practice_id, "last_visit": c.last_visit}
+            for c in CONTACTS
+        ],
+    )
+    await session.execute(
+        profile_fact.insert(),
+        [
+            {
+                "id": f"PF-seed-{pid}-{key}",
+                "person_id": pid,
+                "key": key,
+                "value": value,
+                "source": "master_data",
+                "conversation_id": None,
+                "valid_from": datetime(2015, 1, 1, tzinfo=UTC),
+                "valid_to": None,
+                "idempotency_key": f"seed:{pid}:{key}",
+            }
+            for pid, key, value in FACTS
+        ],
+    )
