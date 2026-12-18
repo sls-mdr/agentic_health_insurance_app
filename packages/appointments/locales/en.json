@@ -32,5 +32,13 @@
   "fact.preferred_language.en": "You prefer English",
   "fact.needs_accessibility.true": "You need a barrier-free practice",
   "fact.needs_accessibility.false": "You don't need a barrier-free practice",
-  "fact.preferred_contact_time": "Best time to reach you: {value}"
+  "fact.preferred_contact_time": "Best time to reach you: {value}",
+  "label.start.home": "home",
+  "label.start.work": "work",
+  "label.mode.transit": "public transport",
+  "label.mode.car": "car",
+  "label.mode.bike": "bike",
+  "label.mode.foot": "on foot",
+  "label.minutes": "{minutes} min",
+  "label.shared_booking": "Name and insurance number (simulated)"
 }
