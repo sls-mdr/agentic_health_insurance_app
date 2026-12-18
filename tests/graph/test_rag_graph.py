@@ -101,3 +101,30 @@ async def test_result_carries_full_context_texts(rag_env):
                                             AIMessage("A [1].")])
     res = await rag_env.run(simple_legal_request(use_translation=False))
     assert res.contexts and len(res.contexts) == len(res.trace.fused)
+
+
+async def test_queries_run_concurrently_and_keep_their_order(graph_env):
+    """Five queries of 0.2 s each take about 0.2 s, not 1 s (feedback: run variants in
+    parallel). The trace still lists them in query order."""
+    import asyncio
+    import time
+
+    from tests.fakes import FakeKnowledgeStore
+    from tests.graph.conftest import RagEnv
+
+    class SlowStore(FakeKnowledgeStore):
+        async def query(self, name, text, k, where=None):
+            await asyncio.sleep(0.2)
+            return await super().query(name, text, k, where)
+
+    env = RagEnv(graph_env, SlowStore())
+    variants = ["Widerspruchsfrist", "Frist Bescheid", "§ 84 SGG"]
+    env.script(ModelRole.PRIVATE_DATA, [
+        QueryVariants(variants=variants, step_back="Rechtsbehelfe"),
+        ContextGrade(sufficient=True, reason="ok"), AIMessage("A [1].")])
+    start = time.perf_counter()
+    res = await env.run(simple_legal_request())
+    elapsed = time.perf_counter() - start
+    assert env.store.queries_count == 5
+    assert elapsed < 0.6, f"retrieval looks sequential: {elapsed:.2f} s"
+    assert list(res.trace.hits_per_query) == ["Frist?", *variants, "Rechtsbehelfe"]

@@ -184,7 +184,7 @@ The Kafka talk (8 or 16 minutes) and demos of all use cases:
 ```
 question ─► contextualize (standalone question, only with history)
          ─► translate_query (3 variants; + step-back question for legal texts)
-         ─► retrieve (k=5 per query, filter lang=de, cosine)
+         ─► retrieve (k=5 per query, all queries in parallel, filter lang=de, cosine)
          ─► fuse_and_dedupe (reciprocal rank fusion, top 6, numbered sources)
          ─► grade_context (score threshold 0.35, then LLM grade)
          ─► answer_with_citations | insufficient (fixed text, no model)

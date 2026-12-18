@@ -5,6 +5,7 @@ contextualize → translate_query → retrieve → fuse_and_dedupe → grade_con
 The model role of every step comes from the calling use case's ModelPolicy (design 6.11).
 """
 
+import asyncio
 import json
 from typing import Any, Literal, TypedDict
 
@@ -142,10 +143,14 @@ async def retrieve(state: RagState, runtime: Runtime[TurnContext]) -> dict:
     store = turn.deps.store
     if store is None:
         raise RuntimeError("knowledge store not configured")
-    per_query: dict[str, list[dict]] = {}
-    for q in _queries(state):
-        hits = await store.query(req.collection, q, req.k_per_query, where={"lang": "de"})
-        per_query[q] = [h.model_dump() for h in hits]
+    queries = _queries(state)
+    # The queries are independent: run them concurrently. Each one is an embedding call
+    # (network round trip to OpenRouter) plus a Chroma lookup, so the step now takes about
+    # as long as the slowest query instead of the sum of all. gather keeps the order.
+    results = await asyncio.gather(*(
+        store.query(req.collection, q, req.k_per_query, where={"lang": "de"})
+        for q in queries))
+    per_query = {q: [h.model_dump() for h in hits] for q, hits in zip(queries, results)}
     all_hits = [h for hits in per_query.values() for h in hits]
     top = max((h["score"] for h in all_hits), default=0.0)
     await turn.emit("rag.retrieval.completed",
