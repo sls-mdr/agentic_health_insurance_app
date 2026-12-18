@@ -265,6 +265,25 @@ one correction round, a second invalid call aborts. Confirmed writes run in one 
 is logged as `tool.execution.replayed`. A Kafka outage does not stop the write; if the outbox
 cannot be written, nothing is saved (`errors.write_failed`).
 
+## Tracing (LangSmith)
+
+Optional and off by default. With `LANGSMITH_TRACING=true` and a `LANGSMITH_API_KEY` in `.env`,
+the orchestrator (`packages/observability/tracing.py`, called in `bootstrap.py`) sends every chat
+turn as a trace to the agent address `LANGSMITH_AGENT_ID=krankenkassen-app` /
+`LANGSMITH_AGENT_ENVIRONMENT=local` on the EU endpoint `https://eu.api.smith.langchain.com`.
+LangGraph nodes, tools and model calls show up as child runs; the root run is `chat_turn` with
+`conversation_id` and `correlation_id` as metadata (no insured person id).
+
+- Do not set `LANGSMITH_PROJECT`: beside an agent address the SDK traces nothing. The orchestrator
+  drops it with a warning.
+- Without a key, or with an invalid agent id, tracing stays off and the API starts normally.
+- Privacy: an anonymizer masks insurance numbers, IBANs, e-mail addresses and phone numbers before
+  a run leaves the process. Names, addresses and the conversation text are sent as they are. That
+  is acceptable here only because all data is fictional; real operation would need a data
+  processing agreement or a self-hosted LangSmith, and tracing of the PRIVATE_DATA route would
+  have to be reviewed.
+- Containers get the variables through `env_file: ../../.env`; restart with `make up` after a change.
+
 ## Kafka topics and an event chain
 
 `customer-interactions`, `agent-decisions`, `tool-executions`, `domain-events`,

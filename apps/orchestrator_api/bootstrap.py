@@ -20,6 +20,7 @@ from model_gateway import ModelGateway, ModelRegistry, openrouter_chat_factory
 from model_gateway.embeddings import make_embeddings
 from model_gateway.probe import probe_private_route
 from observability.logging import configure_logging, register_secret
+from observability.tracing import configure_tracing
 from orchestrator_api.service import ChatService
 from orchestrator_api.state import AppState
 from rag.store import KnowledgeStore
@@ -31,6 +32,9 @@ async def build_production_state(app) -> AppState:
     settings = get_settings()
     configure_logging("INFO")
     register_secret(settings.openrouter_api_key.get_secret_value())
+    if settings.langsmith_api_key and settings.langsmith_api_key.get_secret_value():
+        register_secret(settings.langsmith_api_key.get_secret_value())
+    configure_tracing(settings)
     engine = make_engine(settings.database_url)
     session_factory = make_session_factory(engine)
     publisher = OutboxEventPublisher(session_factory)
