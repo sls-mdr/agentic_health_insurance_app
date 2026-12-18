@@ -190,13 +190,13 @@ scripts/export_exam.py          # kopiert Paket + Hülle + Tests + Doku ins Prü
 
 ### 6.2 Daten
 
-**Personen** (neu, fiktiv, im Hauptrepo ab `P008`, im Prüfungsrepo dieselben drei)
+**Personen** (neu, fiktiv, IDs `P101`–`P103`, weil `P008`–`P050` schon an generierte Profile vergeben sind; im Prüfungsrepo dieselben drei)
 
 | ID | Wohnort | Arbeit | Auto | Besonderheit |
 |---|---|---|---|---|
-| P008 | Eimsbüttel | HafenCity | nein, noch nicht im Gedächtnis | lernt „kein Auto“ im Gespräch und speichert es mit Zustimmung |
-| P009 | Wandsbek | – | ja | frühere Kontakte zu Hausarzt und Orthopädie; Gedächtnis: bevorzugt vormittags |
-| P010 | Altona | Ottensen | nein | Gedächtnis: `preferred_language=en`; schreibt Englisch |
+| P101 | Eimsbüttel | HafenCity | nein, noch nicht im Gedächtnis | lernt „kein Auto“ im Gespräch und speichert es mit Zustimmung |
+| P102 | Wandsbek | – | ja | frühere Kontakte zu Hausarzt und Orthopädie; Gedächtnis: bevorzugt vormittags |
+| P103 | Altona | Ottensen | nein | Gedächtnis: `preferred_language=en`; schreibt Englisch |
 
 **Praxen**
 
@@ -208,7 +208,7 @@ scripts/export_exam.py          # kopiert Paket + Hülle + Tests + Doku ins Prü
     Wandsbek und Altona/Ottensen, die übrigen in weiteren Stadtteilen (z. B. Barmbek,
     Winterhude, Eppendorf, St. Georg, Harburg, Bergedorf).
   - So findet jede Demo-Person mehrere Hausarztpraxen in unterschiedlicher Entfernung.
-  - Mindestens zwei davon sprechen Englisch (für P010).
+  - Mindestens zwei davon sprechen Englisch (für P103).
 - **Die anderen fünf Fachgebiete: je 2 Praxen** in unterschiedlichen Bezirken, damit sich die
   Fahrzeiten sichtbar unterscheiden.
 - `search_practices` liefert weiter höchstens 5 Praxen an `calculate_travel_options`
@@ -227,7 +227,7 @@ scripts/export_exam.py          # kopiert Paket + Hülle + Tests + Doku ins Prü
 
 - Sie stehen in einer eigenen Tabelle `practice_contact` (person, practice, last_visit).
 - Im Hauptrepo werden sie zusätzlich aus `treatment` abgeleitet, wo der Anbieter einer Praxis
-  entspricht. Dafür bekommen P009s Behandlungen die Namen der Seed-Praxen.
+  entspricht. Dafür bekommen P102s Behandlungen die Namen der Seed-Praxen.
 
 **Termine**
 
@@ -463,9 +463,9 @@ Die Antwortsprache wird pro Nachricht bestimmt, in dieser Reihenfolge:
   `make appointment-eval` und schreibt `docs/evaluation_report.md` (Kosten unter 1 USD).
 - **LLM-Kritik:** `scripts/llm_critique.py` schreibt `docs/llm_critique.md`.
 - **Demo:** neuer Abschnitt in `docs/demo_script.md` mit drei Abläufen:
-  - P008 lernt „kein Auto“ und bucht per ÖPNV.
-  - P009 nutzt einen bekannten Orthopäden mit dem Auto und storniert danach.
-  - P010 auf Englisch. Dazu: eine Zeile auf Deutsch, und die Antwort kommt auf Deutsch.
+  - P101 lernt „kein Auto“ und bucht per ÖPNV.
+  - P102 nutzt einen bekannten Orthopäden mit dem Auto und storniert danach.
+  - P103 auf Englisch. Dazu: eine Zeile auf Deutsch, und die Antwort kommt auf Deutsch.
   - Für beide Oberflächen: Hauptrepo und Prüfungs-Hülle.
 
 ## 7. Dem Builder überlassen
@@ -491,7 +491,7 @@ Diese Punkte haben sich bei der Gegenlese ergeben. Sie gehen den Abschnitten obe
      - im Hauptrepo über `insured_person` und `address`,
      - im Prüfungsrepo über eine kleine Tabelle `person` aus `seed_hamburg.py`.
    - Alles andere läuft über die eine `store_sql.py`.
-   - P008–P010 kommen im Hauptrepo in `infra/seed/dataset.py`, angehängt nach den
+   - P101–P103 kommen im Hauptrepo in `infra/seed/dataset.py`, als feste Demo-Profile, angehängt nach den
      generierten Profilen, damit die RNG-Folge gleich bleibt. Ihre Koordinaten kommen aus
      `seed_hamburg.py`.
    - **Adresse geändert (UC 7):** Ist die aktuelle Adresse jünger als `person_location` oder
@@ -512,8 +512,8 @@ Diese Punkte haben sich bei der Gegenlese ergeben. Sie gehen den Abschnitten obe
 3. **`has_car`: Stammdaten gegen Fakt.**
    - Ein gültiger Profilfakt geht den Stammdaten vor, weil er neuer ist und von der Person
      selbst stammt. Ohne Fakt gilt `insured_person.has_car`.
-   - P008 hat in den Stammdaten `has_car=True`, das Auto ist aber verkauft. Im Gespräch sagt
-     P008 „Ich habe kein Auto mehr“, und der Agent bietet an, das zu speichern.
+   - P101 hat in den Stammdaten `has_car=True`, das Auto ist aber verkauft. Im Gespräch sagt
+     P101 „Ich habe kein Auto mehr“, und der Agent bietet an, das zu speichern.
    - Die Stammdaten selbst ändert der Agent nicht.
 4. **Gedächtnis-Schema.**
    - Es folgt der Gesamtspezifikation und dem Phase-2-Plan: `profile_fact` und
@@ -565,8 +565,8 @@ wird Folgendes:
   - Das Rückrufangebot bleibt eigenständig, die Bestätigung ist getrennt.
 - **Weitergabe zwischen den Use Cases.** Ein im Pflege-Gespräch gespeichertes „kein Auto“
   nutzt die Terminbuchung danach. Das wird ein eigener Demo-Schritt:
-  1. P008 erwähnt es zuerst in der Pflege-Beratung.
-  2. P008 bucht danach einen Termin, und der Agent rechnet ohne Auto.
+  1. P101 erwähnt es zuerst in der Pflege-Beratung.
+  2. P101 bucht danach einen Termin, und der Agent rechnet ohne Auto.
 - **Ereignis `profile.fact.saved`.** Es gilt für beide Use Cases und führt im Audit bis zur
   Kundeneingabe zurück.
 - **Tests.** Die Graph-Tests aus dem Phase-2-Plan werden übernommen:
