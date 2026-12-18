@@ -56,6 +56,8 @@ def test_match_specialty_synonyms():
     ]:
         assert match_specialty(text) == key
     assert match_specialty("Zahnarzt") is None
+    assert match_specialty("Termin") is None
+    assert match_specialty("Patient") is None
 
 
 def test_demo_persons():
@@ -80,6 +82,8 @@ def test_demo_persons():
     )
     assert by["P101"]["has_car"] is True
     assert by["P102"]["home"]["district"] == "Wandsbek" and by["P102"]["work"] is None
+    assert by["P102"]["has_car"] is True
+    assert by["P103"]["work"]["district"] == "Ottensen"
     assert by["P103"]["home"]["district"] == "Altona" and by["P103"]["has_car"] is False
 
 
