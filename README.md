@@ -27,7 +27,7 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 
 | Requirement | Status | Where |
 |---|---|---|
-| Domain knowledge base | ✅ | [`knowledge/`](knowledge/) – 18 legal + 21 care documents |
+| Domain knowledge base | ✅ | [`knowledge/`](knowledge/) – 18 legal + 21 care documents, checked weekly against the live sources ([below](#keeping-the-knowledge-current)) |
 | Retrieval with embeddings | ✅ | [`packages/rag/store.py`](packages/rag/store.py) |
 | Chunking strategy | ✅ | [`packages/rag/chunking.py`](packages/rag/chunking.py) |
 | Similarity search | ✅ | Chroma, cosine ([`store.py`](packages/rag/store.py)) |
@@ -58,11 +58,12 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 | Token usage and costs | Medium | ✅ per message and per session |
 | Tool result visualisation | Medium | ✅ |
 | Export as PDF, CSV, JSON | Medium | ✅ JSON and CSV (plus Markdown) |
-| Rate limiting and key management | Medium | ✅ token bucket per session, key only in `.env`, redacted logs |
+| Rate limiting and key management | Medium | ✅ token buckets per insured person and per client IP, key only in `.env`, redacted logs |
 | Logging and monitoring | Medium | ✅ structlog JSON, Kafka audit trail, Kafbat UI |
 | RAG evaluation with RAGAs | Hard | ✅ [results](#evaluation), [how the numbers come about](docs/rag_evaluation_explained.html) |
-| Hybrid search, multilinguality, tools as MCP server | Hard | ⏭ Phase 4 |
-| Real-time knowledge updates, auth, remote MCP, A/B tests, analytics dashboard | – | ❌ out of scope |
+| Hybrid search (vector + BM25, RRF) | Hard | ✅ [`docs/hybrid_search.md`](docs/hybrid_search.md) |
+| Multilinguality, tools as MCP server | Hard | ⏭ Phase 4 |
+| Real-time knowledge updates (we check weekly instead), auth, remote MCP, A/B tests, analytics dashboard | – | ❌ out of scope |
 
 ## Architecture
 
@@ -109,8 +110,19 @@ All images have ARM64 builds (tested on WSL2; target: 16 GB M2 MacBook).
 
 ```bash
 cp .env.example .env          # then set OPENROUTER_API_KEY in .env
-make up                       # builds, migrates, seeds, ingests the knowledge base
+make up-light                 # just try the chat: 4 containers, no Kafka
+make up                       # full stack incl. Kafka, Kafbat UI, workers, service cockpit
 ```
+
+| Mode | Containers | RAM (measured) | What works |
+|---|---|---|---|
+| `make up-light` | postgres, chromadb, orchestrator-api, streamlit-ui (+ one-shot migration) | ≈ 0.33 GiB | All four use cases, sources, confirmations, costs. Events are kept in `audit_outbox`. |
+| `make up` | + kafka, kafbat-ui, outbox-worker, service-worker, service-cockpit | ≈ 1.4 GiB | + Kafka topics, Kafbat UI, service cockpit, Kafka demo targets |
+
+Light mode still needs PostgreSQL: profiles, benefits, notices, the LangGraph checkpointer and
+confirmed writes live there. Switching from light to full with `make up` is safe: the
+outbox-worker then publishes the events that piled up in `audit_outbox`. `make reset-demo` and
+the integration tests expect the full stack.
 
 | URL | What |
 |---|---|
@@ -128,11 +140,35 @@ make worker-stop  # stop the service worker (make worker-start)
 make kafka-pause  # simulate a Kafka outage (make kafka-resume)
 make kafka-replay # a new consumer group reads domain-events from the start
 make db-demo      # list the database tables and run the demo SELECT (read-only)
-make down         # stop the stack
+make down         # stop the stack (both modes)
 ```
 
 The first `make up` embeds the knowledge base (174 chunks, < 0.01 USD); later runs skip
 unchanged chunks.
+
+### Keeping the knowledge current
+
+Laws and BMG pages change; real-time updates are out of scope (spec, chapter 11), a weekly
+check with a person in the loop is not.
+
+```bash
+make knowledge-check    # compare knowledge/ with the live pages; writes nothing
+make knowledge-update   # write the changed texts, then embed only the changed chunks
+```
+
+[`scripts/check_knowledge.py`](scripts/check_knowledge.py) checks four things:
+
+| Check | Finding |
+|---|---|
+| Upstream | a law or BMG page differs from our copy (fetched and rendered like the first fetch) |
+| Inventory | an entry in `sources.yaml` has no file, or a file has no entry |
+| Leaflets | `review_after` has passed, or a source of the same collection changed |
+| Testsets | a kept RAGAs reference context no longer occurs in the knowledge base |
+
+The workflow [`knowledge-check.yml`](.github/workflows/knowledge-check.yml) runs it every
+Monday and opens a pull request with the changed texts; the run stays red until a person has
+looked at it. `as_of` in the metadata is the day our copy of a text last changed, and the
+source list shows it as "Stand". Chroma serves new chunks at once; the API needs no restart.
 
 ## Use cases and demo profiles
 
@@ -185,11 +221,14 @@ The Kafka talk (8 or 16 minutes) and demos of all use cases:
 ```
 question ─► contextualize (standalone question, only with history)
          ─► translate_query (3 variants; + step-back question for legal texts)
-         ─► retrieve (k=5 per query, filter lang=de, cosine)
+         ─► retrieve (per query: k=5 vector hits + k=5 BM25 keyword hits, in parallel, lang=de)
          ─► fuse_and_dedupe (reciprocal rank fusion, top 6, numbered sources)
-         ─► grade_context (score threshold 0.35, then LLM grade)
+         ─► grade_context (score threshold 0.45, then LLM grade)
          ─► answer_with_citations | insufficient (fixed text, no model)
 ```
+
+Why k = 5, top 6, RRF constant 60, threshold 0.45 and query translation for both collections:
+[`docs/rag_tuning.md`](docs/rag_tuning.md) (measured with hit scores of good and bad questions).
 
 - **Legal texts: one chunk per Absatz plus the § heading** (`§ 84 Abs. 1 SGG`). An Absatz is
   the smallest unit a law refers to, so a citation points at exactly the rule used, and the
@@ -317,7 +356,10 @@ Rationale: [`docs/model_eval_results.md`](docs/model_eval_results.md).
   care by mistake, only known values can be masked. The unknown address would reach a cloud
   role.
 - Embedding cost of the ingest is logged; query embeddings are **not** counted per message.
-- Rate limiting and the double-click lock are **in-process** (single API instance).
+- Rate limiting and the double-click lock are **in-process** (single API instance). The limit
+  applies per insured person (10 messages, then one every 5 s) and per client IP (60, then one
+  per second). Behind Streamlit all browsers share one IP, so the IP limit caps the whole UI;
+  `X-Forwarded-For` is ignored because the API port can be reached directly.
 - The RAGAs test sets were generated by RAGAs and reviewed by the implementing agent; the
   human review asked for in design 6.14 is still open (see
   [`tests/rag_evaluation/REVIEW.md`](tests/rag_evaluation/REVIEW.md)).
@@ -329,7 +371,7 @@ Rationale: [`docs/model_eval_results.md`](docs/model_eval_results.md).
   first reader in Phase 3.
 - Phase 3: appointment and hospital microservices, situational health guidance
   (`health_knowledge`).
-- Phase 4: hybrid search, tools as MCP server, English UI, more RAG evaluation (chunk sizes,
+- Phase 4: tools as MCP server, English UI, more RAG evaluation (chunk sizes,
   rerankers).
 
 ## Costs

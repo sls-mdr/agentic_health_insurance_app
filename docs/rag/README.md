@@ -8,8 +8,8 @@
 | How the RAGAs numbers come about (German, interactive page) | [`../rag_evaluation_explained.html`](../rag_evaluation_explained.html) |
 | RAGAs results | [`../rag_eval_results.md`](../rag_eval_results.md) |
 | Test set review | [`../../tests/rag_evaluation/REVIEW.md`](../../tests/rag_evaluation/REVIEW.md) |
-| Tuning values and their measurement (PR #6) | `docs/rag_tuning.md` |
-| Hybrid search (PR #7) | `docs/hybrid_search.md` |
+| Tuning values and their measurement | [`../rag_tuning.md`](../rag_tuning.md) |
+| Hybrid search | [`../hybrid_search.md`](../hybrid_search.md) |
 | Specification (5.6 chunking, 5.7 RAG, 6.3 sources, 6.14 evaluation) | [specification](../krankenkassenapp_prototyp_gesamtspezifikation_v2.md) |
 
 ## RAG in five terms
@@ -176,16 +176,18 @@ make knowledge-update   # write the changed texts, then embed only the changed c
 
 ## 5. Changes after the December feedback
 
+All merged on 18 Dec 2026.
+
 | PR | Topic | What changed |
 |---|---|---|
-| #2 (merged) | Crisis filter | crisis words are a hint; the classifier decides |
+| #2 | Crisis filter | crisis words are a hint; the classifier decides |
 | #3 | Rate limit | per person and per IP instead of per session |
 | #4 | Parallel retrieval | query variants searched at the same time |
 | #5 | Light mode | `make up-light` runs the chat without Kafka |
 | #6 | RAG tuning | values measured and explained, score gate 0.45 |
-| #7 | Hybrid search | BM25 next to the vector search; index refreshes after re-ingest |
+| #7, #10 | Hybrid search | BM25 next to the vector search; index refreshes after re-ingest |
 | #8 | Knowledge freshness | weekly check against the live sources |
-| `eval/harder-cases` | Model evaluation | 22 hard cases, cross-family judge, reviewed test sets |
+| #11 | Model evaluation | 22 hard cases, cross-family judge, reviewed test sets |
 
 ## 6. Open
 
