@@ -1,10 +1,13 @@
 """ChromaDB knowledge store with cosine distance and an idempotent ingest plan."""
 
 import asyncio
+import math
+import threading
 from dataclasses import dataclass, field
 
 from langchain_core.embeddings import Embeddings
 
+from rag.keyword import BM25Index, KeywordDoc
 from rag.models import Chunk, ChunkMetadata, Hit
 
 BATCH = 64
@@ -35,6 +38,8 @@ class KnowledgeStore:
     def __init__(self, client, embeddings: Embeddings) -> None:
         self._client = client
         self._embeddings = embeddings
+        self._keyword: dict[str, BM25Index] = {}
+        self._keyword_lock = threading.Lock()
 
     def _collection(self, name: str):
         return self._client.get_or_create_collection(name, metadata={"hnsw:space": "cosine"})
@@ -62,16 +67,64 @@ class KnowledgeStore:
     async def query(self, name: str, text: str, k: int,
                     where: dict | None = None) -> list[Hit]:
         vector = await self._embeddings.aembed_query(text)
+        return await asyncio.to_thread(self._vector_hits, name, vector, k, where)
 
-        def run():
-            return self._collection(name).query(query_embeddings=[vector], n_results=k,
-                                                where=where or None,
-                                                include=["documents", "metadatas", "distances"])
+    async def hybrid_query(self, name: str, text: str, k: int,
+                           where: dict | None = None) -> tuple[list[Hit], list[Hit]]:
+        """Vector hits and keyword (BM25) hits for one query, with one embedding call.
 
-        res = await asyncio.to_thread(run)
+        Keyword hits carry their cosine score too, so the score gate and the UI treat every
+        hit alike; the BM25 score only decides the keyword list's order.
+        """
+        vector = await self._embeddings.aembed_query(text)
+
+        def run() -> tuple[list[Hit], list[Hit]]:
+            return (self._vector_hits(name, vector, k, where),
+                    self._keyword_hits(name, text, vector, k, where))
+
+        return await asyncio.to_thread(run)
+
+    def _vector_hits(self, name: str, vector: list[float], k: int,
+                     where: dict | None) -> list[Hit]:
+        res = self._collection(name).query(query_embeddings=[vector], n_results=k,
+                                           where=where or None,
+                                           include=["documents", "metadatas", "distances"])
         hits = []
         for cid, doc, meta, dist in zip(res["ids"][0], res["documents"][0],
                                         res["metadatas"][0], res["distances"][0]):
             hits.append(Hit(chunk_id=cid, text=doc, metadata=ChunkMetadata(**meta),
                             score=max(0.0, min(1.0, 1.0 - float(dist)))))
         return hits
+
+    def _keyword_index(self, name: str) -> BM25Index:
+        """Built on first use from the documents in Chroma. The ingest runs before the API
+        starts (migration service), so the index is current; re-ingest → restart the API."""
+        with self._keyword_lock:
+            if name not in self._keyword:
+                got = self._collection(name).get(include=["documents", "metadatas"])
+                docs = [KeywordDoc(cid, f"{(meta or {}).get('section', '')}\n{doc}", meta or {})
+                        for cid, doc, meta in zip(got["ids"], got["documents"] or [],
+                                                  got["metadatas"] or [])]
+                self._keyword[name] = BM25Index(docs)
+            return self._keyword[name]
+
+    def _keyword_hits(self, name: str, text: str, vector: list[float], k: int,
+                      where: dict | None) -> list[Hit]:
+        index = self._keyword_index(name)
+        top = index.search(text, k, where)
+        if not top:
+            return []
+        ids = [index.docs[i].chunk_id for i, _ in top]
+        got = self._collection(name).get(ids=ids,
+                                         include=["documents", "metadatas", "embeddings"])
+        by_id = {cid: (doc, meta, emb) for cid, doc, meta, emb in
+                 zip(got["ids"], got["documents"], got["metadatas"], got["embeddings"])}
+        return [Hit(chunk_id=cid, text=by_id[cid][0], metadata=ChunkMetadata(**by_id[cid][1]),
+                    score=max(0.0, min(1.0, _cosine(vector, by_id[cid][2]))))
+                for cid in ids if cid in by_id]
+
+
+def _cosine(a, b) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    return dot / norm if norm else 0.0
