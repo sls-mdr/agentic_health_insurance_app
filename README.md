@@ -60,7 +60,8 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 | Rate limiting and key management | Medium | ✅ token bucket per session, key only in `.env`, redacted logs |
 | Logging and monitoring | Medium | ✅ structlog JSON, Kafka audit trail, Kafbat UI |
 | RAG evaluation with RAGAs | Hard | ✅ [results](#evaluation) |
-| Hybrid search, multilinguality, tools as MCP server | Hard | ⏭ Phase 4 |
+| Hybrid search (vector + BM25, RRF) | Hard | ✅ [`docs/hybrid_search.md`](docs/hybrid_search.md) |
+| Multilinguality, tools as MCP server | Hard | ⏭ Phase 4 |
 | Real-time knowledge updates, auth, remote MCP, A/B tests, analytics dashboard | – | ❌ out of scope |
 
 ## Architecture
@@ -184,7 +185,7 @@ The Kafka talk (8 or 16 minutes) and demos of all use cases:
 ```
 question ─► contextualize (standalone question, only with history)
          ─► translate_query (3 variants; + step-back question for legal texts)
-         ─► retrieve (k=5 per query, all queries in parallel, filter lang=de, cosine)
+         ─► retrieve (per query: k=5 vector hits + k=5 BM25 keyword hits, in parallel, lang=de)
          ─► fuse_and_dedupe (reciprocal rank fusion, top 6, numbered sources)
          ─► grade_context (score threshold 0.35, then LLM grade)
          ─► answer_with_citations | insufficient (fixed text, no model)
@@ -328,7 +329,7 @@ Rationale: [`docs/model_eval_results.md`](docs/model_eval_results.md).
   first reader in Phase 3.
 - Phase 3: appointment and hospital microservices, situational health guidance
   (`health_knowledge`).
-- Phase 4: hybrid search, tools as MCP server, English UI, more RAG evaluation (chunk sizes,
+- Phase 4: tools as MCP server, English UI, more RAG evaluation (chunk sizes,
   rerankers).
 
 ## Costs

@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     rate_limit_capacity: int = 10
     rate_limit_refill_per_s: float = 0.2
     rag_min_score: float = 0.35
+    # vector search plus BM25 keyword search, fused with RRF (docs/hybrid_search.md)
+    rag_hybrid: bool = True
     model_timeout_s: float = 60.0
     model_max_retries: int = 2
     locales_dir: Path = Path("locales")
