@@ -1,15 +1,58 @@
 # RAG evaluation results (RAGAs)
 
-Metrics: Faithfulness, Answer (Response) Relevancy, LLM Context Precision with reference, LLM Context Recall. Judge LLM: `CLOUD_STANDARD`. `with_qt` = with query translation (multi-query + step-back for legal), `without_qt` = the standalone question only.
+Metrics: Faithfulness, Answer (Response) Relevancy, LLM Context Precision with reference, LLM Context Recall. Judge LLM: see column; since 2026-12-18 it is taken from another model family than the answer model. `with_qt` = with query translation (multi-query + step-back for legal), `without_qt` = the standalone question only.
 
-| Collection | Variant | n | Faithfulness | Answer relevancy | Context precision | Context recall | Cost (USD) | Date |
-|---|---|---|---|---|---|---|---|---|
-| care_knowledge | with_qt | 33 | 0.74 | 0.72 | 0.53 | 0.84 | 0.8951 | 2026-11-17 |
-| care_knowledge | without_qt | 33 | 0.63 | 0.65 | 0.56 | 0.82 | 0.7973 | 2026-10-31 |
-| legal_knowledge | with_qt | 33 | 0.90 | 0.79 | 0.60 | 0.98 | 0.3452 | 2026-11-17 |
-| legal_knowledge | without_qt | 33 | 0.87 | 0.77 | 0.64 | 0.83 | 0.2781 | 2026-10-31 |
+| Collection | Variant | n | Faithfulness | Answer relevancy | Context precision | Context recall | Judge | Cost (USD) | Date |
+|---|---|---|---|---|---|---|---|---|---|
+| care_knowledge | with_qt | 30 | 0.89 | 0.69 | 0.79 | 0.94 | `openai/gpt-4.1-mini` | 0.8611 | 2026-12-18 |
+| care_knowledge | without_qt | 30 | 0.86 | 0.69 | 0.77 | 0.92 | `openai/gpt-4.1-mini` | 0.7810 | 2026-12-18 |
+| legal_knowledge | with_qt | 30 | 0.86 | 0.78 | 0.71 | 0.97 | `google/gemini-3.5-flash-lite` | 0.3015 | 2026-12-18 |
+| legal_knowledge | without_qt | 30 | 0.87 | 0.74 | 0.69 | 0.93 | `google/gemini-3.5-flash-lite` | 0.2680 | 2026-12-18 |
 
-## Interpretation (full run, 33 kept questions per collection)
+## Re-run 2026-12-18 (table above)
+
+What changed since the November runs:
+
+- the score gate `RAG_MIN_SCORE=0.45` (PR #6),
+- hybrid search with BM25 and RRF (PR #7),
+- the reworked test sets (PR #11): 30 questions per collection, 21 handwritten ones reviewed;
+  that review is a self-review by Claude, see `tests/rag_evaluation/human_review_handwritten.md`,
+- a judge from another model family than the answer model.
+
+The new numbers are therefore **not directly comparable** with the November rows. Questions,
+judge and retrieval all changed at once.
+
+- **Care knowledge improved clearly:**
+
+  | Metric (with_qt) | Before | After |
+  |---|---|---|
+  | Faithfulness | 0.74 | 0.89 |
+  | Context precision | 0.53 | 0.79 |
+  | Context recall | 0.84 | 0.94 |
+
+  Answers that ended as "insufficient": 0 of 30 with query translation, 1 of 30 without.
+  The score gate and BM25 keep loosely related chunks out of the 6 slots. This is the
+  precision problem described in the chunking section below.
+- **Legal knowledge stays at a high level:**
+
+  | Metric | with_qt | without_qt |
+  |---|---|---|
+  | Faithfulness | 0.86 | 0.87 |
+  | Context recall | 0.97 | 0.93 |
+
+  Context precision rose to 0.71 / 0.69. Answers that ended as "insufficient": 0 of 30 with
+  query translation, 2 of 30 without.
+- **Query translation:**
+  - It still helps recall in both collections, though less than in October. Hybrid search
+    already finds many lay-language matches.
+  - It costs +12 % (legal) and +10 % (care).
+  - Decision unchanged: it stays on.
+- **Answer relevancy is the weakest metric** (care 0.69). RAGAs generates questions back from
+  the answer. Care answers also hold next steps and open questions, so the generated questions
+  drift from the original one.
+- Total cost of the run: 2.21 USD.
+
+## Interpretation (October run, 33 kept questions per collection)
 
 - **Care knowledge: query translation clearly helps.** Faithfulness rises from 0.63 to 0.79,
   answer relevancy from 0.65 to 0.74 and context recall from 0.82 to 0.89. Without it, 6 of 33
