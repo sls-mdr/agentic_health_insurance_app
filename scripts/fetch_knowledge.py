@@ -1,7 +1,8 @@
-"""Download the public law and BMG pages once and store them as Markdown + meta.yaml.
+"""Download the public law and BMG pages and store them as Markdown + meta.yaml.
 
 Leaflets (doc_type "leaflet") are hand-written and never fetched.
 Usage: uv run python scripts/fetch_knowledge.py [--force] [--only-laws]
+Recurring check against the live pages: scripts/check_knowledge.py (make knowledge-check).
 
 Law list items become their own lines, indented two spaces per list level, so that
 rag.chunking keeps them with their Absatz (see the format contract there).
@@ -163,33 +164,54 @@ def _decode(response: httpx.Response) -> str:
     return response.content.decode(charset, errors="replace")
 
 
+def render(source: dict, page: str) -> tuple[str, str]:
+    """Markdown and title of one fetched source page, as stored under knowledge/."""
+    if source["doc_type"] == "law":
+        md = html_to_law_markdown(page, source["law"], source.get("title_hint", ""))
+        return md, md.splitlines()[0].lstrip("# ").strip()
+    return html_to_info_markdown(page, source["title"]), source["title"]
+
+
+def fetch(client: httpx.Client, source: dict) -> tuple[str, str]:
+    r = client.get(source["url"])
+    r.raise_for_status()
+    return render(source, _decode(r))
+
+
+def write_source(source: dict, md: str, title: str) -> Path:
+    """Writes `<source>.md` and its meta.yaml; as_of is the day the text was fetched."""
+    target = KNOWLEDGE / source["collection"] / f"{source['source']}.md"
+    target.write_text(md, encoding="utf-8")
+    meta = {"url": source["url"], "title": title, "as_of": date.today().isoformat(),
+            "doc_type": source["doc_type"]}
+    target.with_suffix(".meta.yaml").write_text(
+        yaml.safe_dump(meta, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return target
+
+
+def load_sources() -> list[dict]:
+    return yaml.safe_load((KNOWLEDGE / "sources.yaml").read_text(encoding="utf-8"))
+
+
+def http_client() -> httpx.Client:
+    return httpx.Client(timeout=30, follow_redirects=True,
+                        headers={"User-Agent": "kk-app-knowledge-fetch/1.0"})
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--force", action="store_true", help="re-download existing files")
     parser.add_argument("--only-laws", action="store_true", help="skip BMG info pages")
     args = parser.parse_args()
-    sources = yaml.safe_load((KNOWLEDGE / "sources.yaml").read_text())
-    with httpx.Client(timeout=30, follow_redirects=True,
-                      headers={"User-Agent": "kk-app-knowledge-fetch/1.0"}) as client:
-        for s in sources:
+    with http_client() as client:
+        for s in load_sources():
             if s["doc_type"] == "leaflet" or (args.only_laws and s["doc_type"] != "law"):
                 continue
             target = KNOWLEDGE / s["collection"] / f"{s['source']}.md"
             if target.exists() and not args.force:
                 continue
-            r = client.get(s["url"])
-            r.raise_for_status()
-            page = _decode(r)
-            md = (html_to_law_markdown(page, s["law"], s.get("title_hint", ""))
-                  if s["doc_type"] == "law"
-                  else html_to_info_markdown(page, s["title"]))
-            target.write_text(md, encoding="utf-8")
-            title = md.splitlines()[0].lstrip("# ").strip() if s["doc_type"] == "law" \
-                else s["title"]
-            meta = {"url": s["url"], "title": title, "as_of": date.today().isoformat(),
-                    "doc_type": s["doc_type"]}
-            target.with_suffix(".meta.yaml").write_text(
-                yaml.safe_dump(meta, allow_unicode=True, sort_keys=False), encoding="utf-8")
+            md, title = fetch(client, s)
+            write_source(s, md, title)
             print(f"fetched {s['source']}: {len(md)} chars")
     return 0
 

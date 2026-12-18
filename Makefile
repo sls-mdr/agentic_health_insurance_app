@@ -3,7 +3,8 @@ COMPOSE_BASE = docker compose -f infra/compose/docker-compose.yml --env-file .en
 COMPOSE = $(COMPOSE_BASE) --profile kafka
 
 .PHONY: up up-light down logs test test-int e2e lint reset-demo demo-check worker-stop worker-start \
-	kafka-pause kafka-resume kafka-lag kafka-replay db-demo
+	kafka-pause kafka-resume kafka-lag kafka-replay db-demo \
+	knowledge-check knowledge-update knowledge-ingest
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -52,3 +53,13 @@ kafka-replay:
 db-demo:
 	@$(COMPOSE) exec -T -e PGOPTIONS='-c default_transaction_read_only=on' postgres \
 		psql -X -e -U kk -d kk -v ON_ERROR_STOP=1 -P pager=off < docs/postgres/demo.sql
+# compares knowledge/ with the live law and BMG pages, leaflet review dates and testsets
+knowledge-check:
+	uv run python scripts/check_knowledge.py
+# writes the changed texts, then embeds only the changed chunks; review the git diff
+# knowledge-ingest needs a running Chroma (make up or make up-light), never starts Kafka
+knowledge-update:
+	-uv run python scripts/check_knowledge.py --update
+	$(MAKE) knowledge-ingest
+knowledge-ingest:
+	$(COMPOSE_BASE) run --rm --build --no-deps migration python infra/seed/ingest_knowledge.py

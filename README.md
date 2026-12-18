@@ -26,7 +26,7 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 
 | Requirement | Status | Where |
 |---|---|---|
-| Domain knowledge base | ✅ | [`knowledge/`](knowledge/) – 18 legal + 21 care documents |
+| Domain knowledge base | ✅ | [`knowledge/`](knowledge/) – 18 legal + 21 care documents, checked weekly against the live sources ([below](#keeping-the-knowledge-current)) |
 | Retrieval with embeddings | ✅ | [`packages/rag/store.py`](packages/rag/store.py) |
 | Chunking strategy | ✅ | [`packages/rag/chunking.py`](packages/rag/chunking.py) |
 | Similarity search | ✅ | Chroma, cosine ([`store.py`](packages/rag/store.py)) |
@@ -62,7 +62,7 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 | RAG evaluation with RAGAs | Hard | ✅ [results](#evaluation) |
 | Hybrid search (vector + BM25, RRF) | Hard | ✅ [`docs/hybrid_search.md`](docs/hybrid_search.md) |
 | Multilinguality, tools as MCP server | Hard | ⏭ Phase 4 |
-| Real-time knowledge updates, auth, remote MCP, A/B tests, analytics dashboard | – | ❌ out of scope |
+| Real-time knowledge updates (we check weekly instead), auth, remote MCP, A/B tests, analytics dashboard | – | ❌ out of scope |
 
 ## Architecture
 
@@ -144,6 +144,30 @@ make down         # stop the stack (both modes)
 
 The first `make up` embeds the knowledge base (174 chunks, < 0.01 USD); later runs skip
 unchanged chunks.
+
+### Keeping the knowledge current
+
+Laws and BMG pages change; real-time updates are out of scope (spec, chapter 11), a weekly
+check with a person in the loop is not.
+
+```bash
+make knowledge-check    # compare knowledge/ with the live pages; writes nothing
+make knowledge-update   # write the changed texts, then embed only the changed chunks
+```
+
+[`scripts/check_knowledge.py`](scripts/check_knowledge.py) checks four things:
+
+| Check | Finding |
+|---|---|
+| Upstream | a law or BMG page differs from our copy (fetched and rendered like the first fetch) |
+| Inventory | an entry in `sources.yaml` has no file, or a file has no entry |
+| Leaflets | `review_after` has passed, or a source of the same collection changed |
+| Testsets | a kept RAGAs reference context no longer occurs in the knowledge base |
+
+The workflow [`knowledge-check.yml`](.github/workflows/knowledge-check.yml) runs it every
+Monday and opens a pull request with the changed texts; the run stays red until a person has
+looked at it. `as_of` in the metadata is the day our copy of a text last changed, and the
+source list shows it as "Stand". Chroma serves new chunks at once; the API needs no restart.
 
 ## Use cases and demo profiles
 

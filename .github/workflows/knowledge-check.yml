@@ -1,0 +1,42 @@
+# Weekly check of the knowledge base against the live sources (scripts/check_knowledge.py).
+# Changed texts arrive as a pull request; a person reviews the diff, the affected leaflets and
+# testset rows before merging. After the merge, `make knowledge-ingest` (or the next
+# `make up`) embeds only the changed chunks. No secrets are needed: nothing is embedded here.
+# Repository setting needed once: Settings → Actions → General →
+# "Allow GitHub Actions to create and approve pull requests".
+name: knowledge-check
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"  # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Compare knowledge with the live sources
+        id: check
+        run: |
+          set +e
+          uv run python scripts/check_knowledge.py --update --report "$RUNNER_TEMP/report.md"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Open or refresh the update pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/knowledge-update
+          title: "Wissensbasis: Quellen haben sich geändert"
+          commit-message: "chore(knowledge): update texts from the live sources"
+          body-path: ${{ runner.temp }}/report.md
+          add-paths: knowledge/
+      - name: Fail when something needs a person
+        if: steps.check.outputs.code != '0'
+        run: |
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
