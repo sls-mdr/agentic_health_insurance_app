@@ -39,3 +39,38 @@ def test_no_tool_expected_and_question():
     assert s.tool_ok and s.args_ok and s.question_ok
     s2 = score_case(c, run(intent="benefit_history", tool_calls=[("get_benefit_history", {})]))
     assert not s2.tool_ok and not s2.question_ok
+
+
+def test_intent_may_be_a_list():
+    c = case(expect={"intent": ["master_data_change", "care_guidance"]})
+    assert score_case(c, run(intent="care_guidance")).intent_ok
+    assert not score_case(c, run(intent="benefit_history")).intent_ok
+    blocked = case(expect={"intent": [None, "later_phase"]})
+    assert score_case(blocked, run(intent=None)).intent_ok
+
+
+def test_forbidden_tool_fails_the_tool_criterion():
+    c = case(expect={"intent": "master_data_change", "tool": "validate_master_data_change",
+                     "forbidden_tools": ["update_master_data"]})
+    ok = run(intent="master_data_change", tool_calls=[("validate_master_data_change", {})])
+    bad = run(intent="master_data_change", tool_calls=[("validate_master_data_change", {}),
+                                                       ("update_master_data", {})])
+    assert score_case(c, ok).tool_ok and not score_case(c, bad).tool_ok
+
+
+def test_summaries_are_split_by_difficulty():
+    from scripts.eval_models import summarize
+
+    hard = case(difficulty="hard", expect={"intent": "x"})
+    scores = [score_case(case(), run()), score_case(hard, run(intent="y"))]
+    s = summarize("PRIVATE_DATA", "m", [x for x in scores if x.difficulty == "hard"], None,
+                  "hard")
+    assert s.n == 1 and s.intent == 0.0 and s.difficulty == "hard"
+
+
+def test_hard_cases_cover_all_three_categories():
+    from scripts.eval_models import load_cases
+
+    hard = [c for c in load_cases() if c.difficulty == "hard"]
+    assert {c.category for c in hard} == {"ambiguous", "multi_step", "adversarial"}
+    assert len({c.id for c in load_cases()}) == len(load_cases())  # ids are unique

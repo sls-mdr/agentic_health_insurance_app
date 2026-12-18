@@ -34,6 +34,7 @@ class EvalSummary(BaseModel):
     context_recall: float
     cost_usd: float | None
     run_date: str = ""
+    judge: str = "CLOUD_STANDARD"  # runs before 2026-12-18 used the CLOUD_STANDARD role
 
 
 def render_report(results: list[EvalSummary]) -> str:
@@ -41,18 +42,19 @@ def render_report(results: list[EvalSummary]) -> str:
     lines = [
         "# RAG evaluation results (RAGAs)", "",
         "Metrics: Faithfulness, Answer (Response) Relevancy, LLM Context Precision with "
-        "reference, LLM Context Recall. Judge LLM: `CLOUD_STANDARD`. "
+        "reference, LLM Context Recall. Judge LLM: see column; since 2026-12-18 it is "
+        "taken from another model family than the answer model. "
         "`with_qt` = with query translation (multi-query + step-back for legal), "
         "`without_qt` = the standalone question only.", "",
         "| Collection | Variant | n | Faithfulness | Answer relevancy | Context precision "
-        "| Context recall | Cost (USD) | Date |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Context recall | Judge | Cost (USD) | Date |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in rows:
         cost = f"{r.cost_usd:.4f}" if r.cost_usd is not None else "–"
         lines.append(f"| {r.collection} | {r.variant} | {r.n} | {r.faithfulness:.2f} | "
                      f"{r.answer_relevancy:.2f} | {r.context_precision:.2f} | "
-                     f"{r.context_recall:.2f} | {cost} | {r.run_date or '–'} |")
+                     f"{r.context_recall:.2f} | `{r.judge}` | {cost} | {r.run_date or '–'} |")
     return "\n".join(lines) + "\n"
 
 
@@ -126,15 +128,34 @@ def load_ragas() -> dict:
             "LLMContextRecall": LLMContextRecall, "RunConfig": RunConfig}
 
 
-def _score(samples: list[dict]) -> dict[str, float]:
+def family(model: str) -> str:
+    """The vendor part of an OpenRouter id: "google/gemini-3.5-flash" → "google"."""
+    return model.split("/", 1)[0]
+
+
+def default_judge(collection: str, settings) -> str:
+    """A judge from another model family than the answer model, so the judge does not grade
+    its own family's style (self-preference bias). Answers: legal → PRIVATE_DATA (use case
+    notice_objection), care → CLOUD_REASONING. Candidates: the configured models."""
+    answer = (settings.model_private_data if collection == "legal_knowledge"
+              else settings.model_cloud_reasoning)
+    for candidate in (settings.model_cloud_standard, settings.model_private_data,
+                      settings.model_cloud_reasoning):
+        if family(candidate) != family(answer):
+            return candidate
+    raise SystemExit(f"no judge outside the family of {answer}; pass --judge-model")
+
+
+def _score(samples: list[dict], judge_model: str) -> dict[str, float]:
     from app_settings import get_settings
     from model_gateway import ModelRegistry, ModelRole, openrouter_chat_factory
     from model_gateway.embeddings import make_embeddings
 
     r = load_ragas()
     settings = get_settings()
-    judge = openrouter_chat_factory(settings)(ModelRegistry(settings).spec(
-        ModelRole.CLOUD_STANDARD))
+    spec = ModelRegistry(settings).spec(ModelRole.CLOUD_STANDARD).model_copy(
+        update={"model_name": judge_model})
+    judge = openrouter_chat_factory(settings)(spec)
     dataset = r["EvaluationDataset"].from_list([
         {k: s[k] for k in ("user_input", "response", "retrieved_contexts", "reference")}
         for s in samples])
@@ -171,19 +192,25 @@ def main() -> int:
                    choices=["legal_knowledge", "care_knowledge"])
     p.add_argument("--limit", type=int, default=None)
     p.add_argument("--variants", default="with_qt,without_qt")
+    p.add_argument("--judge-model", default=None,
+                   help="OpenRouter id of the RAGAs judge (default: another model family "
+                        "than the answer model, see default_judge)")
     args = p.parse_args()
     settings = get_settings()
+    judge_model = args.judge_model or default_judge(args.collection, settings)
+    print(f"judge: {judge_model}")
     rows = load_rows(args.collection, args.limit)
     RESULTS.mkdir(exist_ok=True)
     for variant in args.variants.split(","):
         print(f"{args.collection} / {variant}: {len(rows)} questions")
         before = credit_used(settings)
         samples = asyncio.run(_answers(args.collection, rows, variant == "with_qt"))
-        scores = _score(samples)
+        scores = _score(samples, judge_model)
         after = credit_used(settings)
         cost = after - before if before is not None and after is not None else None
         summary = EvalSummary(collection=args.collection, variant=variant, n=len(samples),
-                              cost_usd=cost, run_date=date.today().isoformat(), **scores)
+                              cost_usd=cost, run_date=date.today().isoformat(),
+                              judge=judge_model, **scores)
         out = RESULTS / f"rag_eval_{args.collection}_{variant}_{date.today().isoformat()}.json"
         out.write_text(json.dumps({"summary": summary.model_dump(), "samples": samples},
                                   ensure_ascii=False, indent=2))

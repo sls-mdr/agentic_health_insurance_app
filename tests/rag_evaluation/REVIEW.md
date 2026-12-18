@@ -28,4 +28,27 @@ Design 6.14 asks the project owner to review ~15 rows; until then `reviewed: tru
 
 Note: the first care set picked up image copyright captions from the BMG page; the extractor now drops figures/credits and the set was regenerated.
 
+**Review 2026-12-18:**
+
+1. Sample of 15 kept rows ([`human_review.md`](human_review.md)): Claude pre-filled it, the
+   project owner confirmed the 7 rejections (legal 002, 003, 029, 032; care 025, 026, 032).
+2. Screening of the other kept rows with the same criteria: 20 more rows dropped
+   (administrative questions, outside the domain, paragraph-only questions, glued topics),
+   confirmed by the project owner. `review_note` gives the reason per row.
+3. 21 handwritten replacement questions (`synthesizer: handwritten`, ids 101 ff.), written by
+   Claude in the style of real member questions; references only from the knowledge texts,
+   reference contexts are the exact Chroma chunks. Human review pending:
+   [`human_review_handwritten.md`](human_review_handwritten.md).
+
+| Collection | Generated | Dropped | Handwritten | Kept |
+|---|---|---|---|---|
+| legal_knowledge | 36 | 16 | 10 | 30 |
+| care_knowledge | 36 | 17 | 11 | 30 |
+
+Results before 2026-12-18 used the old sets and cannot be compared one to one with later runs.
+
+**Judge:** from 2026-12-18 `scripts/eval_rag.py` takes the RAGAs judge from another model
+family than the answer model (care answers: Google → judge OpenAI; legal answers: OpenAI →
+judge Google), to avoid self-preference bias. `--judge-model` overrides it.
+
 **Full evaluation (2026-10-31)** ran on the 33 kept rows per collection of these model-reviewed sets. Please record your own review of ~15 rows here (who, date, rows dropped); rerun `scripts/eval_rag.py` afterwards if rows change.

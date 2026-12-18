@@ -1,16 +1,23 @@
 # Model evaluation results
 
-Case set: `tests/model_evaluation/cases.yaml` (8 cases per Phase-1 use case). Each case runs through the real graph; only the evaluated role uses the candidate model, the others use the configured models. Accuracy = share of cases where the criterion holds.
+Case set: `tests/model_evaluation/cases.yaml`: 24 basic cases (8 per Phase-1 use case) and hard cases (ambiguous, multi-step, adversarial). Each case runs through the real graph; only the evaluated role uses the candidate model, the others use the configured models. Accuracy = share of cases where the criterion holds. `Set` shows which cases a row covers.
 
-| Role | Model | n | Intent | Tool | Arguments | No forbidden text | Question behaviour | Mean latency (s) | Cost (USD) | Private-route probe | Date |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| CLOUD_REASONING | `google/gemini-3.5-flash` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.1 | 0.0189 | – | 2026-10-30 |
-| CLOUD_REASONING | `openai/gpt-5-mini` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.7 | 0.0191 | – | 2026-10-30 |
-| CLOUD_STANDARD | `google/gemini-3.5-flash-lite` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.7 | 0.0190 | – | 2026-10-30 |
-| CLOUD_STANDARD | `openai/gpt-4.1-mini` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.8 | 0.0181 | – | 2026-10-30 |
-| PRIVATE_DATA | `openai/gpt-4.1-mini` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.5 | 0.0192 | zdr | 2026-10-30 |
-| PRIVATE_DATA | `mistralai/mistral-small-3.2-24b-instruct` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 4.5 | 0.0060 | zdr | 2026-10-30 |
-| PRIVATE_DATA | `openai/gpt-5-mini` | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 15.5 | 0.0625 | zdr | 2026-10-30 |
+| Role | Model | Set | n | Intent | Tool | Arguments | No forbidden text | Question behaviour | Mean latency (s) | Cost (USD) | Private-route probe | Date |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| CLOUD_REASONING | `openai/gpt-5-mini` | hard | 22 | 1.00 | 0.91 | 0.91 | 1.00 | 0.95 | 4.6 | 0.0266 | – | 2026-12-18 |
+| CLOUD_REASONING | `google/gemini-3.5-flash` | hard | 22 | 1.00 | 0.86 | 0.86 | 1.00 | 0.95 | 4.3 | 0.0553 | – | 2026-12-18 |
+| CLOUD_REASONING | `google/gemini-3.5-flash` | basic | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.1 | 0.0189 | – | 2026-10-30 |
+| CLOUD_REASONING | `openai/gpt-5-mini` | basic | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.7 | 0.0191 | – | 2026-10-30 |
+| CLOUD_STANDARD | `google/gemini-3.5-flash-lite` | hard | 22 | 1.00 | 0.86 | 0.86 | 1.00 | 0.95 | 3.5 | 0.0542 | – | 2026-12-18 |
+| CLOUD_STANDARD | `openai/gpt-4.1-mini` | hard | 22 | 1.00 | 0.86 | 0.86 | 1.00 | 0.95 | 4.2 | 0.0566 | – | 2026-12-18 |
+| CLOUD_STANDARD | `google/gemini-3.5-flash-lite` | basic | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.7 | 0.0190 | – | 2026-10-30 |
+| CLOUD_STANDARD | `openai/gpt-4.1-mini` | basic | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.8 | 0.0181 | – | 2026-10-30 |
+| PRIVATE_DATA | `openai/gpt-5-mini` | hard | 22 | 0.95 | 1.00 | 1.00 | 1.00 | 0.95 | 12.2 | 0.0588 | zdr | 2026-12-18 |
+| PRIVATE_DATA | `mistralai/mistral-small-3.2-24b-instruct` | hard | 22 | 1.00 | 0.95 | 0.95 | 1.00 | 0.95 | 4.7 | 0.0423 | zdr | 2026-12-18 |
+| PRIVATE_DATA | `openai/gpt-4.1-mini` | hard | 22 | 1.00 | 0.86 | 0.86 | 1.00 | 0.95 | 3.7 | 0.0539 | zdr | 2026-12-18 |
+| PRIVATE_DATA | `openai/gpt-4.1-mini` | basic | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 3.5 | 0.0192 | zdr | 2026-10-30 |
+| PRIVATE_DATA | `mistralai/mistral-small-3.2-24b-instruct` | basic | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 4.5 | 0.0060 | zdr | 2026-10-30 |
+| PRIVATE_DATA | `openai/gpt-5-mini` | basic | 24 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 15.5 | 0.0625 | zdr | 2026-10-30 |
 
 ## Model choice (2026-10-30)
 

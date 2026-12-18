@@ -28,3 +28,23 @@ def test_ragas_loads_with_shim():
 
     ragas = load_ragas()
     assert {"evaluate", "Faithfulness", "LangchainLLMWrapper"} <= set(ragas)
+
+
+def test_default_judge_is_from_another_model_family(settings_stub):
+    from scripts.eval_rag import default_judge, family
+
+    s = settings_stub.model_copy(update={"model_private_data": "openai/gpt-4.1-mini",
+                                         "model_cloud_standard": "google/gemini-3.5-flash-lite",
+                                         "model_cloud_reasoning": "google/gemini-3.5-flash"})
+    # care answers come from google (CLOUD_REASONING): the judge must not be google
+    assert family(default_judge("care_knowledge", s)) == "openai"
+    # legal answers come from openai (PRIVATE_DATA): the judge must not be openai
+    assert family(default_judge("legal_knowledge", s)) == "google"
+
+
+def test_report_shows_the_judge():
+    md = render_report([EvalSummary(collection="care_knowledge", variant="with_qt", n=5,
+                                    faithfulness=.5, answer_relevancy=.5, context_precision=.5,
+                                    context_recall=.5, cost_usd=None,
+                                    judge="openai/gpt-4.1-mini")])
+    assert "`openai/gpt-4.1-mini`" in md
