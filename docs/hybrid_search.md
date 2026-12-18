@@ -25,8 +25,9 @@ weighs a lot.
   `fuse_and_dedupe` fuses all lists with Reciprocal Rank Fusion. RRF works on ranks, so the
   BM25 and cosine scales never have to be calibrated against each other.
 - The index is built on the first query per collection from the documents in Chroma (74 legal
-  and 147 care chunks: 4 ms and 12 ms to build, < 1 ms per search). The ingest runs before
-  the API starts. After a re-ingest, restart the API.
+  and 147 care chunks: 4 ms and 12 ms to build, < 1 ms per search). At most once a minute
+  it reads the chunk ids and content hashes again (metadata only) and rebuilds itself after a
+  re-ingest, so `make knowledge-update` needs no API restart.
 - Switch: `RAG_HYBRID=false` falls back to vector search only.
 
 ## Measurement (2026-12-18)

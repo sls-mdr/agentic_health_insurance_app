@@ -1,8 +1,11 @@
 """ChromaDB knowledge store with cosine distance and an idempotent ingest plan."""
 
 import asyncio
+import hashlib
 import math
 import threading
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from langchain_core.embeddings import Embeddings
@@ -11,6 +14,7 @@ from rag.keyword import BM25Index, KeywordDoc
 from rag.models import Chunk, ChunkMetadata, Hit
 
 BATCH = 64
+KEYWORD_REFRESH_S = 60.0  # how often the BM25 index checks Chroma for a re-ingest
 
 
 @dataclass
@@ -35,11 +39,15 @@ def plan_ingest(chunks: list[Chunk], existing: dict[str, tuple[str, str]]) -> In
 
 
 class KnowledgeStore:
-    def __init__(self, client, embeddings: Embeddings) -> None:
+    def __init__(self, client, embeddings: Embeddings,
+                 keyword_refresh_s: float = KEYWORD_REFRESH_S,
+                 clock: Callable[[], float] = time.monotonic) -> None:
         self._client = client
         self._embeddings = embeddings
-        self._keyword: dict[str, BM25Index] = {}
+        self._keyword: dict[str, tuple[BM25Index, str, float]] = {}  # index, fingerprint, checked
         self._keyword_lock = threading.Lock()
+        self._keyword_refresh_s = keyword_refresh_s
+        self._clock = clock
 
     def _collection(self, name: str):
         return self._client.get_or_create_collection(name, metadata={"hnsw:space": "cosine"})
@@ -96,17 +104,39 @@ class KnowledgeStore:
                             score=max(0.0, min(1.0, 1.0 - float(dist)))))
         return hits
 
+    @staticmethod
+    def _fingerprint(ids: list[str], metadatas: list) -> str:
+        """Changes whenever a chunk is added, removed or re-embedded with new text."""
+        pairs = sorted(f"{cid}={(m or {}).get('content_hash', '')}"
+                       for cid, m in zip(ids, metadatas or []))
+        return hashlib.sha256("\n".join(pairs).encode()).hexdigest()
+
     def _keyword_index(self, name: str) -> BM25Index:
-        """Built on first use from the documents in Chroma. The ingest runs before the API
-        starts (migration service), so the index is current; re-ingest → restart the API."""
+        """Built from the documents in Chroma on first use.
+
+        At most every `keyword_refresh_s` seconds the chunk ids and content hashes are read
+        again (metadata only, cheap); after a re-ingest the index is rebuilt, so the keyword
+        search never serves old texts and the API needs no restart.
+        """
         with self._keyword_lock:
-            if name not in self._keyword:
-                got = self._collection(name).get(include=["documents", "metadatas"])
-                docs = [KeywordDoc(cid, f"{(meta or {}).get('section', '')}\n{doc}", meta or {})
-                        for cid, doc, meta in zip(got["ids"], got["documents"] or [],
-                                                  got["metadatas"] or [])]
-                self._keyword[name] = BM25Index(docs)
-            return self._keyword[name]
+            now = self._clock()
+            cached = self._keyword.get(name)
+            if cached and now - cached[2] < self._keyword_refresh_s:
+                return cached[0]
+            col = self._collection(name)
+            if cached:
+                meta = col.get(include=["metadatas"])
+                fingerprint = self._fingerprint(meta["ids"], meta["metadatas"])
+                if fingerprint == cached[1]:
+                    self._keyword[name] = (cached[0], fingerprint, now)
+                    return cached[0]
+            got = col.get(include=["documents", "metadatas"])
+            docs = [KeywordDoc(cid, f"{(meta or {}).get('section', '')}\n{doc}", meta or {})
+                    for cid, doc, meta in zip(got["ids"], got["documents"] or [],
+                                              got["metadatas"] or [])]
+            index = BM25Index(docs)
+            self._keyword[name] = (index, self._fingerprint(got["ids"], got["metadatas"]), now)
+            return index
 
     def _keyword_hits(self, name: str, text: str, vector: list[float], k: int,
                       where: dict | None) -> list[Hit]:
