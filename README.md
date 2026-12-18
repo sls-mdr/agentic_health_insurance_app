@@ -108,8 +108,19 @@ All images have ARM64 builds (tested on WSL2; target: 16 GB M2 MacBook).
 
 ```bash
 cp .env.example .env          # then set OPENROUTER_API_KEY in .env
-make up                       # builds, migrates, seeds, ingests the knowledge base
+make up-light                 # just try the chat: 4 containers, no Kafka
+make up                       # full stack incl. Kafka, Kafbat UI, workers, service cockpit
 ```
+
+| Mode | Containers | RAM (measured) | What works |
+|---|---|---|---|
+| `make up-light` | postgres, chromadb, orchestrator-api, streamlit-ui (+ one-shot migration) | ≈ 0.33 GiB | All four use cases, sources, confirmations, costs. Events are kept in `audit_outbox`. |
+| `make up` | + kafka, kafbat-ui, outbox-worker, service-worker, service-cockpit | ≈ 1.4 GiB | + Kafka topics, Kafbat UI, service cockpit, Kafka demo targets |
+
+Light mode still needs PostgreSQL: profiles, benefits, notices, the LangGraph checkpointer and
+confirmed writes live there. Switching from light to full with `make up` is safe: the
+outbox-worker then publishes the events that piled up in `audit_outbox`. `make reset-demo` and
+the integration tests expect the full stack.
 
 | URL | What |
 |---|---|
@@ -127,7 +138,7 @@ make worker-stop  # stop the service worker (make worker-start)
 make kafka-pause  # simulate a Kafka outage (make kafka-resume)
 make kafka-replay # a new consumer group reads domain-events from the start
 make db-demo      # list the database tables and run the demo SELECT (read-only)
-make down         # stop the stack
+make down         # stop the stack (both modes)
 ```
 
 The first `make up` embeds the knowledge base (174 chunks, < 0.01 USD); later runs skip
