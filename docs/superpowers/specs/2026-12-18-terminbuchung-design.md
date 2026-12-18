@@ -242,7 +242,8 @@ scripts/export_exam.py          # kopiert Paket + Hülle + Tests + Doku ins Prü
   (`master_data` | `conversation`), `consented_at`, `conversation_id`, `valid_from`,
   `valid_to`.
 - Erlaubte Schlüssel (Whitelist): `has_car`, `preferred_mode`, `preferred_start`,
-  `preferred_time_of_day`, `max_travel_minutes`, `preferred_language`, `needs_accessibility`.
+  `preferred_time_of_day`, `max_travel_minutes`, `preferred_language`, `needs_accessibility`,
+  `preferred_contact_time` (für die Pflege-Beratung, Abschnitt 9).
 - Ein neuer Wert beendet den alten (`valid_to`). Die Historie bleibt erhalten.
 - Ein Widerruf setzt `valid_to`, ohne einen neuen Wert anzulegen.
 
@@ -541,11 +542,37 @@ Diese Punkte haben sich bei der Gegenlese ergeben. Sie gehen den Abschnitten obe
      Postgres und Outbox, genau wie im Prüfungsrepo. Die Hauptrepo-UI bekommt den Use Case
      über den Hauptgraphen.
 
-## 9. Offene Frage an die Person
+## 9. Entscheidung der Person: Pflege-Beratung speichert auch Fakten (Variante b)
 
-1. Im Phase-2-Plan (`2026-12-01-phase2-kafka-datenaenderung.md`) ist noch nicht gebaut,
-   dass die Pflege-Beratung Fakten speichert („kein Auto“ im Pflege-Gespräch). Dieses Design
-   baut das Gedächtnis für die Terminbuchung.
-   - Variante a: Der Profilfakten-Teil des Phase-2-Plans ist damit ersetzt, und die Pflege
-     bleibt ohne Fakt-Speicherung.
-   - Variante b: Die Pflege-Beratung soll ihn auch bekommen.
+Die Pflege-Beratung (Use Case 6) bekommt im Hauptrepo ebenfalls die Fakt-Speicherung.
+Damit ersetzt dieses Design den Profilfakten-Teil des Phase-2-Plans
+(`2026-12-01-phase2-kafka-datenaenderung.md`, Task „Profilfakten“). Übernommen und angepasst
+wird Folgendes:
+
+- **Gemeinsamer Speicher.** Beide Use Cases nutzen dieselben Tabellen und denselben
+  `MemoryStore` aus `packages/appointments`. Das Hauptrepo darf das Paket importieren,
+  umgekehrt nicht. Ebenso gemeinsam ist das Tool `save_profile_fact` mit seiner
+  Bestätigung.
+- **Erkennung im Pflege-Gespräch.**
+  - Sie läuft deterministisch wie im Phase-2-Plan: `detect_fact` in `care_collect`, ohne
+    Modell und ohne Cloud. Die Cloud-Felder der Pflege-Policy bleiben unverändert.
+  - Erkannt werden `has_car` und neu `preferred_contact_time` (`morning` | `afternoon`).
+    `preferred_contact_time` kommt dafür auf die Whitelist aus 6.2.
+- **Angebot.**
+  - Erst nach der Pflegeantwort bietet `care_offer` die Speicherung an, und nur, wenn der
+    Wert neu ist oder sich geändert hat.
+  - Ein bekannter Wert wird nicht angeboten.
+  - Das Rückrufangebot bleibt eigenständig, die Bestätigung ist getrennt.
+- **Weitergabe zwischen den Use Cases.** Ein im Pflege-Gespräch gespeichertes „kein Auto“
+  nutzt die Terminbuchung danach. Das wird ein eigener Demo-Schritt:
+  1. P008 erwähnt es zuerst in der Pflege-Beratung.
+  2. P008 bucht danach einen Termin, und der Agent rechnet ohne Auto.
+- **Ereignis `profile.fact.saved`.** Es gilt für beide Use Cases und führt im Audit bis zur
+  Kundeneingabe zurück.
+- **Tests.** Die Graph-Tests aus dem Phase-2-Plan werden übernommen:
+  - Fakt erst nach der Bestätigung gespeichert,
+  - bekannter Fakt nicht angeboten.
+  - Dazu kommt ein Test über die Use-Case-Grenze: in der Pflege gespeichert, in der
+    Terminbuchung genutzt.
+- **Prüfungsrepo.** Die Pflege-Integration betrifft nur das Hauptrepo und kommt nicht ins
+  Prüfungsrepo.
