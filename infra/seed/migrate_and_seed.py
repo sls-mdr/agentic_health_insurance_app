@@ -26,6 +26,8 @@ class InfraSettings(BaseSettings):
     database_url: str
     checkpoint_db_url: str
     kafka_bootstrap: str = "localhost:9094"
+    # false in light mode (make up-light): no Kafka container, the topics are skipped
+    kafka_enabled: bool = True
     app_profile: str = "local"
 
 
@@ -55,7 +57,10 @@ async def setup_checkpointer(url: str) -> None:
 
 async def main_async(s: InfraSettings) -> None:
     print("seeded:", await seed_if_empty(s.database_url))
-    print("topics created:", await create_topics(s.kafka_bootstrap))
+    if s.kafka_enabled:
+        print("topics created:", await create_topics(s.kafka_bootstrap))
+    else:
+        print("topics skipped: KAFKA_ENABLED=false (light mode)")
     await setup_checkpointer(s.checkpoint_db_url)
     print("checkpointer ready")
 

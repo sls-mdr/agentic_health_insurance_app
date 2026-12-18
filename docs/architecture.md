@@ -70,12 +70,12 @@ sequenceDiagram
     participant T as Tools / Postgres
     participant K as Outbox (then Kafka)
     UI->>API: POST /chat (session, person, message, document_id)
-    API->>API: 404 / 403 foreign profile / 429 rate limit
+    API->>API: 429 per IP / 404 / 403 foreign profile / 429 per person
     API->>G: astream(updates + custom, subgraphs)
     G->>K: customer.message.received (no text)
     G->>G: validate_input (empty, > 2,000 chars, control chars)
-    G->>G: safety rules (crisis, injection, foreign number)
-    G->>M: safety classifier (PRIVATE_DATA)
+    G->>G: safety rules (injection, foreign number block; crisis term = hint only)
+    G->>M: safety classifier (PRIVATE_DATA, gets the crisis hint, decides)
     G->>M: route_intent (PRIVATE_DATA) + sticky rule
     G->>M: use-case subgraph (tool agent / RAG)
     G->>T: tools via ToolRegistry (validated, timed out, audited)
@@ -83,6 +83,14 @@ sequenceDiagram
     G->>K: assistant.response.sent
     API-->>UI: final ChatResponse (answer, sources, tool results, steps, usage)
 ```
+
+**Crisis terms are a signal, not a verdict.** Words like „Brustschmerz“ or „keinen Ausweg“ also
+appear in normal questions („Zeig mir meine Arztbesuche wegen Brustschmerzen“). A rule hit
+therefore does not block: the classifier gets a `<rule_hint>` and decides. If it sees a crisis,
+the fixed crisis text is the answer. If not, the question is answered and `finalize` puts a
+short help line (112, Telefonseelsorge, 116 117) above the answer (`security.crisis.hint_shown`).
+If the classifier fails while a crisis term is present, the app fails safe and shows the crisis
+text (`source: rule_fallback`).
 
 Side effects (callback request, saving an objection draft, changing master data) never run in the tool agent:
 the proposed call becomes a `PendingAction`, `prepare_confirmation` emits

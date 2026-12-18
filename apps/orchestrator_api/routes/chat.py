@@ -1,7 +1,7 @@
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from domain.texts import t
@@ -18,6 +18,12 @@ from orchestrator_api.service import (
 router = APIRouter()
 
 
+def client_ip(request: Request) -> str | None:
+    """The direct peer. X-Forwarded-For is ignored on purpose: the API port is reachable
+    directly, so a client could set any value there and get a fresh bucket each time."""
+    return request.client.host if request.client else None
+
+
 async def _ndjson(lines: AsyncIterator[dict]) -> AsyncIterator[bytes]:
     async for line in lines:
         yield (json.dumps(line, ensure_ascii=False) + "\n").encode()
@@ -32,9 +38,10 @@ def _guard_error(exc: Exception) -> HTTPException:
 
 
 @router.post("/chat")
-async def chat(req: ChatRequest, service: ChatService = Depends(get_chat_service)):
+async def chat(req: ChatRequest, request: Request,
+               service: ChatService = Depends(get_chat_service)):
     try:
-        await service.authorize(req.session_id, req.insured_person_id)
+        await service.authorize(req.session_id, req.insured_person_id, client_ip(request))
     except (NotFound, ForeignProfile, RateLimited) as exc:
         raise _guard_error(exc) from None
     return StreamingResponse(_ndjson(service.stream_message(req)),
@@ -42,9 +49,10 @@ async def chat(req: ChatRequest, service: ChatService = Depends(get_chat_service
 
 
 @router.post("/chat/confirm")
-async def confirm(req: ConfirmRequest, service: ChatService = Depends(get_chat_service)):
+async def confirm(req: ConfirmRequest, request: Request,
+                  service: ChatService = Depends(get_chat_service)):
     try:
-        stream = await service.start_confirmation(req)
+        stream = await service.start_confirmation(req, client_ip(request))
     except (NotFound, ForeignProfile, RateLimited) as exc:
         raise _guard_error(exc) from None
     except ConfirmationNotPending:

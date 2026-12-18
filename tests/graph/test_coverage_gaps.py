@@ -9,20 +9,28 @@ from agent_graphs.subgraphs.notice_objection import ReasonCollection
 from domain.care import CareSlots
 from domain.texts import t
 from model_gateway import GatewayError, ModelRole
+from security.safety_rules import SafetyVerdict
 
 pytestmark = pytest.mark.graph
+
+# a crisis term is only a signal; the classifier confirms the crisis
+CRISIS = SafetyVerdict(crisis=True, injection=False, other_person_data=False, reason="akut")
 
 
 async def test_crisis_mid_care_flow_short_circuits(care_env):
     care_env.script_collect(CareSlots(support_need="Waschen"), rag=False)
     await care_env.run("Meine Mutter braucht Hilfe beim Waschen.")
-    out = await care_env.run("Ich kann nicht mehr, ich will nicht mehr leben.")
+    care_env.env.script(ModelRole.PRIVATE_DATA, [CRISIS])
+    out = await care_env.env.run("Ich kann nicht mehr, ich will nicht mehr leben.",
+                                 person="P005")
     assert out["blocked"] and out["answer"] == t("crisis.text")
     assert "security.crisis.detected" in care_env.event_types()
 
 
 async def test_crisis_mid_notice_flow_short_circuits(notice_env_in_review):
-    out = await notice_env_in_review.run("Mein Mann schlägt mich, wenn Post kommt.")
+    notice_env_in_review.env.script(ModelRole.PRIVATE_DATA, [CRISIS])
+    out = await notice_env_in_review.env.run("Mein Mann schlägt mich, wenn Post kommt.",
+                                             person="P003", document_id="D-P003-1")
     assert out["blocked"] and out["answer"] == t("crisis.text") and out["pending"] is None
 
 
