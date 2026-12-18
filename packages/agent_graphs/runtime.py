@@ -19,6 +19,9 @@ class GraphDeps:
     session_factory: Any
     store: "KnowledgeStore | None"
     settings: Settings
+    travel: Any = None  # appointments TravelProvider (external routing), one per process
+    # person_id -> last travel result; shared so a rebuilt AppointmentService finds it
+    travel_cache: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

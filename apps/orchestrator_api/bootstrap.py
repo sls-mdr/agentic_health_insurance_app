@@ -15,6 +15,13 @@ from agent_graphs.main_graph import build_main_graph
 from agent_graphs.runtime import GraphDeps
 from agent_graphs.tools import build_tool_registry
 from app_settings import get_settings
+from appointments.travel import (
+    CachedTravel,
+    OsrmClient,
+    TransitousClient,
+    TravelPlanner,
+    make_http_client,
+)
 from data_access import OutboxEventPublisher, make_engine, make_session_factory
 from model_gateway import ModelGateway, ModelRegistry, openrouter_chat_factory
 from model_gateway.embeddings import make_embeddings
@@ -49,10 +56,15 @@ async def build_production_state(app) -> AppState:
     store = KnowledgeStore(chromadb.HttpClient(host=settings.chroma_host,
                                                port=settings.chroma_port),
                            make_embeddings(settings))
-    deps = GraphDeps(gateway=gateway, tools=build_tool_registry(), publisher=publisher,
-                     session_factory=session_factory, store=store, settings=settings)
     stack = AsyncExitStack()
     stack.push_async_callback(engine.dispose)
+    travel_http = make_http_client()
+    stack.push_async_callback(travel_http.aclose)
+    travel = TravelPlanner(CachedTravel(TransitousClient(travel_http)),
+                           CachedTravel(OsrmClient(travel_http)))
+    deps = GraphDeps(gateway=gateway, tools=build_tool_registry(), publisher=publisher,
+                     session_factory=session_factory, store=store, settings=settings,
+                     travel=travel)
     checkpointer = await stack.enter_async_context(
         AsyncPostgresSaver.from_conn_string(settings.checkpoint_db_url))
     graph = build_main_graph(deps, checkpointer)

@@ -38,7 +38,8 @@ def tool_context(turn: TurnContext, state: dict, idempotency_key: str | None = N
                            publisher=deps.publisher, session_factory=deps.session_factory,
                            today=turn.today, idempotency_key=idempotency_key,
                            extras={"store": deps.store, "gateway": turn.gateway,
-                                   "usage": turn.usage})
+                                   "usage": turn.usage, "travel": deps.travel,
+                                   "travel_cache": deps.travel_cache})
 
 
 def needs_confirmation(turn: TurnContext, use_case: UseCase, tool_name: str) -> bool:

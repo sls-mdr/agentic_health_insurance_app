@@ -11,7 +11,9 @@ from model_gateway.policy import role_for
 HISTORY_WINDOW = 6
 SWITCH_CONFIDENCE = 0.6
 USE_CASE_INTENTS = {Intent.BENEFIT_HISTORY, Intent.NOTICE_OBJECTION, Intent.CARE_GUIDANCE,
-                    Intent.MASTER_DATA_CHANGE}
+                    Intent.MASTER_DATA_CHANGE, Intent.APPOINTMENT_BOOKING}
+# event names that differ from the intent value (Story 3: intent.appointment.detected)
+_EVENT_NAMES = {Intent.UNCLEAR: "unclear", Intent.APPOINTMENT_BOOKING: "appointment"}
 
 
 class RouteDecision(BaseModel):
@@ -20,7 +22,7 @@ class RouteDecision(BaseModel):
 
 
 def intent_event_type(intent: Intent) -> str:
-    name = "unclear" if intent == Intent.UNCLEAR else intent.value
+    name = _EVENT_NAMES.get(intent, intent.value)
     return f"intent.{name}.detected"
 
 

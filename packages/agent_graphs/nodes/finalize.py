@@ -7,7 +7,8 @@ from domain.texts import t
 
 
 async def fallback(state: MainState, runtime: Runtime[TurnContext]) -> dict:
-    key = "fallback.later_phase" if state.get("intent") != "smalltalk_or_unclear" else \
+    # a use-case intent without its own node yet gets the neutral text, not "later"
+    key = "fallback.later_phase" if state.get("intent") == "later_phase" else \
         "fallback.unclear"
     return {"answer": t(key)}
 

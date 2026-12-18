@@ -36,7 +36,9 @@ Mögliche Anliegen:
 - care_guidance: Fragen zu Pflege, Pflegegrad, Pflegeberatung oder Unterstützung für Angehörige.
 - master_data_change: eigene Stammdaten ansehen oder ändern (Adresse, Geschlechtseintrag,
   Versicherungsstatus), zum Beispiel nach einem Umzug.
-- later_phase: Terminbuchung, Krankenhaussuche, Zweitmeinung, Gesundheitsberatung zu Symptomen.
+- appointment_booking: einen Arzttermin in Hamburg suchen, buchen oder stornieren, Praxen
+  finden, Fahrzeit zur Praxis, gespeicherte Vorlieben dafür (Startort, Verkehrsmittel).
+- later_phase: Krankenhaussuche, Zweitmeinung, Gesundheitsberatung zu Symptomen.
 - smalltalk_or_unclear: Begrüßung, Smalltalk oder nicht erkennbar.
 Berücksichtige den bisherigen Gesprächsverlauf. Wenn ein Ablauf auf eine Antwort wartet
 (awaiting_input), ist eine kurze Antwort auf die letzte Rückfrage meist Teil dieses Ablaufs.
