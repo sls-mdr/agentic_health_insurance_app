@@ -83,6 +83,10 @@ def _norm(text: str) -> str:
 
 def match_specialty(text: str) -> str | None:
     norm = _norm(text)
+    # the canonical keys (listed in the unknown_specialty error) must always match
+    if norm.replace(" ", "_") in SPECIALTIES:
+        return norm.replace(" ", "_")
+    norm = norm.replace("_", " ")
     for key, words in _SYNONYMS.items():
         for w in words:
             if re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", norm) or (len(w) > 4 and w in norm):

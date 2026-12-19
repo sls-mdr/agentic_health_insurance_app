@@ -98,3 +98,11 @@ def test_contacts_and_facts():
         ("P102", "preferred_time_of_day", "morning"),
         ("P103", "preferred_language", "en"),
     ]
+
+
+def test_match_specialty_accepts_its_own_keys():
+    # the error result lists these keys; a model that sends one back must get a match
+    for key in SPECIALTIES:
+        assert match_specialty(key) == key
+        assert match_specialty(key.upper()) == key
+    assert match_specialty("general practice") == "general_practice"
