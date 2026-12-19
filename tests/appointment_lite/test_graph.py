@@ -110,6 +110,18 @@ async def test_disabled_tool_not_bound(service_factory, store):
     assert "__interrupt__" not in out
     assert json.loads(tool_messages(out)[-1].content) == {"error": "tool_disabled"}
     assert await store.bookings("P101") == []
+    # the system prompt tells the model which tools are switched off
+    system = chat.calls[0][0].content
+    assert "switched off: book_appointment." in system
+
+
+async def test_all_tools_enabled_prompt_names_none_switched_off(service_factory):
+    g, chat = graph(service_factory, [AIMessage("Hallo.")])
+    await g.ainvoke(
+        {"messages": [HumanMessage("Hallo, ich brauche einen Termin")], "person_id": "P101"},
+        cfg_for("P101"),
+    )
+    assert "switched off" not in chat.calls[0][0].content
 
 
 async def test_person_switch_starts_fresh_thread(service_factory):

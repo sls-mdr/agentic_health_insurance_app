@@ -291,6 +291,7 @@ def build_lite_graph(
     """Compile the agent. Disabled tools are not bound and are refused if called anyway."""
     enabled = frozenset(enabled_tools)
     bound = [_structured_tool(d) for d in TOOL_DEFS if d.name in enabled]
+    disabled = [d.name for d in TOOL_DEFS if d.name not in enabled]
 
     async def agent(state: LiteState) -> dict:
         messages = state["messages"]
@@ -306,7 +307,8 @@ def build_lite_graph(
             out.update(language=lang, last_clear_language=last_clear)
         if "travel_consent" not in state:
             out["travel_consent"] = {}
-        prompt = [SystemMessage(system_prompt(lang, state.get("tone") or "formal")), *messages]
+        tone = state.get("tone") or "formal"
+        prompt = [SystemMessage(system_prompt(lang, tone, disabled)), *messages]
         if not bound:
             reply = await chat.ainvoke(prompt)
         elif _rounds(messages) >= MAX_ROUNDS:

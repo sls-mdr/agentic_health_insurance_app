@@ -61,3 +61,20 @@ def test_system_prompt(lang, name):
     assert "start_location" in p
     assert "diagnos" in p.lower()
     assert system_prompt(lang, "concise") != p
+
+
+def test_system_prompt_lists_disabled_tools():
+    p = system_prompt("en", "formal", ["save_profile_fact", "book_appointment"])
+    assert "switched off: book_appointment, save_profile_fact." in p
+    assert "switched off" not in system_prompt("en")
+
+
+def test_system_prompt_confirmation_and_start_rules():
+    p = system_prompt("de")
+    # the graph confirms: no second confirmation in text
+    assert "do not ask for permission in text first" in p
+    # never guess a start location or a slot
+    assert "Never pick home or work yourself" in p
+    assert "never guess a slot ID" in p
+    # labels are for naming specialties to the user; the tool takes the user's words
+    assert "search_practices accepts the specialty in the user's words" in p
