@@ -41,7 +41,7 @@
   },
   "profile": {
     "offer": "Ich habe noch etwas bemerkt: {fact}. Soll ich mir das für künftige Gespräche merken? Dann schreiben Sie „Ja, bitte merken“. Ich speichere nichts ohne Ihre Bestätigung.",
-    "known": "{fact}, das habe ich mir bereits gemerkt."
+    "known": "{fact}. Das ist bereits so hinterlegt, ich muss nichts speichern."
   },
   "care": {
     "ask": {

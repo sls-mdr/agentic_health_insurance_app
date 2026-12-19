@@ -232,8 +232,9 @@ async def care_callback(state: MainState, runtime: Runtime[TurnContext]) -> dict
     results = [r.model_dump(mode="json") for r in outcome.tool_results]
     if outcome.pending is not None:
         pending = await describe_callback(turn, state, outcome.pending)
+        care = {k: v for k, v in (state.get("care") or {}).items() if k != "fact_offered"}
         return {"active_use_case": UseCase.CARE_GUIDANCE.value, "tool_results": results,
-                "pending": pending.model_dump()}
+                "care": care, "pending": pending.model_dump()}
     # answered without a callback (e.g. "nein danke" or a follow-up question): flow ends
     return {"active_use_case": UseCase.CARE_GUIDANCE.value, "tool_results": results,
             "answer": outcome.answer or t("errors.tool_failed"), "care": {},
@@ -247,8 +248,14 @@ async def care_fact(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     care = dict(state.get("care") or {})
     candidate = care.pop("fact_candidate")
     care.pop("fact_offered", None)
-    key, value = candidate["key"], candidate["value"]
-    facts, _ = await current_facts(turn, state)
+    # a correction in the same message ("doch ein Auto, merken") replaces the offered value
+    corrected = detect_fact(last_user_text(state))
+    key, value = corrected or (candidate["key"], candidate["value"])
+    facts, has_car = await current_facts(turn, state)
+    if (has_car if key == "has_car" else facts.get(key)) == value:
+        return {"active_use_case": UseCase.CARE_GUIDANCE.value, "care": care,
+                "answer": t("profile.known", fact=fact_text(key, value, "de")),
+                "awaiting_input": False}
     # expected guards against a concurrent change of the stored fact (not master data)
     expected = facts.get(key, NONE_SENTINEL)
     text = fact_text(key, value, "de")

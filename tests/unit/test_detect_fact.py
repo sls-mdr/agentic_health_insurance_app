@@ -18,6 +18,15 @@ pytestmark = pytest.mark.unit
     ("Meine Mutter braucht Hilfe, sie hat kein Auto.", None),
     ("Ich brauche Hilfe beim Waschen.", None),
     ("", None),
+    ("Habe ich ein Auto?", None),
+    ("Ich habe ein Auto, oder?", None),
+    ("Ich habe mein Auto verkauft", None),
+    ("Ich fahre mein Auto nicht mehr", None),
+    ("Ich habe ein Auto gesehen", None),
+    ("Ich brauche kein Auto", None),
+    ("Ich habe nicht kein Auto", None),
+    ("Ich bin vormittags nicht erreichbar", None),
+    ("Rufen Sie mich nicht vormittags an", None),
 ])
 def test_detect_fact(text, expected):
     assert detect_fact(text) == expected

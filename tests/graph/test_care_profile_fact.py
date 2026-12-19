@@ -126,6 +126,34 @@ async def test_cloud_roles_never_see_fact_text(care_env):
     assert "has_car" not in before
 
 
+async def test_correction_with_save_phrase_saves_new_value(care_env):
+    await start(care_env, "Meine Mutter braucht Hilfe. Rufen Sie mich vormittags an.")
+    out = await follow_up(care_env, "Doch lieber nachmittags, rufen Sie mich nachmittags an, "
+                                    "merken Sie sich das")
+    assert out["pending"]["args"]["value"] == "afternoon"
+    assert "nachmittags" in out["pending"]["summary"]
+    assert await facts(care_env) == []
+
+
+async def test_correction_to_known_value_saves_nothing(care_env):
+    await start(care_env)  # offer has_car=false for P101 (master data: car)
+    out = await follow_up(care_env, "Ich habe doch ein Auto, merken Sie sich das")
+    assert out["pending"] is None and await facts(care_env) == []
+    assert t("profile.known", fact="Sie haben ein Auto") == out["answer"]
+
+
+async def test_callback_path_closes_fact_offer(care_env):
+    await start(care_env)
+    care_env.env.script(ModelRole.PRIVATE_DATA, [
+        RouteDecision(intent=Intent.UNCLEAR, confidence=0.4),
+        AIMessage("", tool_calls=[{"name": "find_contact_point", "args": {}, "id": "f1"}]),
+        AIMessage("", tool_calls=[{"name": "request_callback", "args": {
+            "contact_point_id": "CP-hamburg-bs", "topic": "Pflegeberatung"}, "id": "r1"}])])
+    out = await care_env.env.run("Ja, bitte rufen Sie mich an.", person="P101",
+                                 conversation_id="conv-1")
+    assert not out["care"].get("fact_offered")
+
+
 async def save_fact(env, key, value, person="P101"):
     turn = env.new_turn(person, "seed")
     ctx = tool_context(turn, {"insured_person_id": person, "conversation_id": "seed"},
