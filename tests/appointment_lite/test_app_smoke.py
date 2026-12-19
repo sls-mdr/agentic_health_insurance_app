@@ -183,3 +183,45 @@ def test_page_shows_notice_instead_of_traceback(monkeypatch):
     at = nav(at, "bookings")
     assert not at.exception
     assert any(ui("chat.error", "en") in e.value for e in at.error)
+
+
+def test_cancel_dialog_for_a_booking_cancelled_meanwhile_shows_its_code(tmp_path):
+    import asyncio
+
+    from appointment_lite.bootstrap import lite_runtime
+    from appointment_lite.settings import LiteSettings
+    from appointments.tools import BookAppointmentArgs, SearchAppointmentsArgs
+
+    async def book() -> str:
+        async with lite_runtime(LiteSettings(db_path=str(tmp_path / "app.db"))) as rt:
+            svc = rt.service_factory()
+            res = await svc.search_appointments(
+                "P101", SearchAppointmentsArgs(practice_ids=["PR-GP-01"])
+            )
+            slot_id = res["slots"][0]["slot_id"]
+            return (await svc.book("P101", BookAppointmentArgs(slot_id=slot_id), "k1"))[
+                "booking_id"
+            ]
+
+    booking_id = asyncio.run(book())
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at = nav(at, "bookings")
+    # the booking is cancelled elsewhere while the page still offers "Cancel"
+    at.session_state["cancel_target"] = ("P101", booking_id)
+    from appointments.tools import CancelAppointmentArgs
+
+    async def cancel_elsewhere() -> None:
+        async with lite_runtime(LiteSettings(db_path=str(tmp_path / "app.db"))) as rt:
+            await rt.service_factory().cancel("P101", CancelAppointmentArgs(booking_id=booking_id))
+
+    asyncio.run(cancel_elsewhere())
+    at.run()
+    assert not at.exception
+    expected = ui("bookings.not_possible", "en", code="already_cancelled")
+    assert any(expected in i.value for i in at.info)
+    assert "cancel_target" not in at.session_state
+    assert not any(ui("chat.error", "en") in e.value for e in at.error)
+    at.run()  # the next run renders the page normally, no dialog, no error
+    assert not at.exception and not at.error
+    assert not any(md.value.startswith("Shall I cancel") for md in at.markdown)
+    assert any(ui("bookings.title", "en") == t.value for t in at.title)

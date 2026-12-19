@@ -19,7 +19,9 @@ def _confirm_revoke(ctx: AppContext, key: str, value: str) -> None:
         yes, no = st.columns(2)
         if yes.button(ui("confirm.approve", ctx.lang), type="primary", key="rv-yes"):
             st.session_state.pop(TARGET, None)
-            result = guarded(ctx.lang, ctx.engine.revoke_fact, ctx.person_id, key, value)
+            result = guarded(
+                ctx.lang, ctx.engine.revoke_fact, ctx.person_id, key, value, on_error=_dismiss
+            )
             ok = result.get("status") == "revoked"
             st.session_state[FLASH] = ui("memory.forgotten" if ok else "memory.stale", ctx.lang)
             st.rerun()

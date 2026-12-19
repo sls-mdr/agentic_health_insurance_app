@@ -13,6 +13,7 @@ from appointment_lite.feedback import FeedbackStore
 from appointment_lite.graph import thread_id
 from appointment_lite.settings import LiteSettings
 from appointment_lite.ui_texts import UiLang, ui
+from appointments.models import AppointmentError
 from appointments.prompts import Tone
 
 
@@ -51,13 +52,28 @@ def log_failure(action: str, exc: BaseException) -> None:
     logger.error("ui action failed: %s (%s)", action, type(exc).__name__)
 
 
-def guarded[T](lang: UiLang, fn: Callable[..., T], *args: object, **kwargs: object) -> T:
+def guarded[T](
+    lang: UiLang,
+    fn: Callable[..., T],
+    *args: object,
+    on_error: Callable[[], None] | None = None,
+    **kwargs: object,
+) -> T:
     """Run an engine call for a page; a timeout or DB error shows the localized notice
-    and stops this run instead of a traceback."""
+    and stops this run instead of a traceback. ``on_error`` cleans up first (e.g. closes
+    a dialog target so the next run is not stuck).
+
+    AppointmentError is a domain answer (not_owner, already_cancelled, ...), not a
+    failure: it is re-raised for the page to show its code.
+    """
     try:
         return fn(*args, **kwargs)
+    except AppointmentError:
+        raise
     except Exception as exc:  # Streamlit's rerun/stop signals are BaseException
         log_failure(getattr(fn, "__name__", "call"), exc)
+        if on_error is not None:
+            on_error()
         st.error(ui("chat.error", lang))
         st.stop()
         raise  # unreachable: st.stop() raises

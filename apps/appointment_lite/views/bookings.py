@@ -13,7 +13,12 @@ TARGET = "cancel_target"  # (person, booking id) while the dialog is open
 def _confirm_cancel(ctx: AppContext, booking_id: str) -> None:
     try:
         summary = guarded(
-            ctx.lang, ctx.engine.cancellation_summary, ctx.person_id, booking_id, ctx.lang
+            ctx.lang,
+            ctx.engine.cancellation_summary,
+            ctx.person_id,
+            booking_id,
+            ctx.lang,
+            on_error=_dismiss,
         )
     except AppointmentError as exc:
         st.session_state.pop(TARGET, None)
@@ -25,7 +30,9 @@ def _confirm_cancel(ctx: AppContext, booking_id: str) -> None:
         yes, no = st.columns(2)
         if yes.button(ui("confirm.approve", ctx.lang), type="primary", key="cx-yes"):
             st.session_state.pop(TARGET, None)
-            result = guarded(ctx.lang, ctx.engine.cancel, ctx.person_id, booking_id)
+            result = guarded(
+                ctx.lang, ctx.engine.cancel, ctx.person_id, booking_id, on_error=_dismiss
+            )
             if "error" in result:
                 text = ui("bookings.not_possible", ctx.lang, code=result["error"])
             else:

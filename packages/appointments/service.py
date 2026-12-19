@@ -466,12 +466,14 @@ class AppointmentService:
     async def cancellation_summary(
         self, person_id: str, args: CancelAppointmentArgs, lang: Lang
     ) -> str:
-        """Fixed confirmation text; other people's or unknown bookings raise not_owner."""
-        booking = next(
-            (b for b in await self._store.bookings(person_id) if b.id == args.booking_id), None
-        )
+        """Fixed confirmation text; other people's or unknown bookings raise not_owner,
+        an already cancelled one already_cancelled (as ``cancel`` would)."""
+        own = await self._store.bookings(person_id, include_cancelled=True)
+        booking = next((b for b in own if b.id == args.booking_id), None)
         if booking is None:
             raise AppointmentError("not_owner")
+        if booking.status == "cancelled":
+            raise AppointmentError("already_cancelled")
         practice = await self._store.practice(booking.practice_id)
         return tt(
             "confirm.cancellation",
