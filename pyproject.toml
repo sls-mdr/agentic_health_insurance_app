@@ -72,10 +72,12 @@ pythonpath = ["."]
 markers = [
   "unit", "graph", "contract", "integration", "e2e", "eval", "appointment_eval",
 ]
-addopts = "-m 'unit or graph or contract'"
+# deepeval ships a pytest plugin (telemetry, test-run files): not loaded for our suite
+addopts = "-m 'unit or graph or contract' -p no:deepeval"
 
 [dependency-groups]
 dev = [
+    "deepeval==4.3.7",
     "pytest==9.2.0",
     "pytest-asyncio==1.4.1",
     "ruff==0.17.3",

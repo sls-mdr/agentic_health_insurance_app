@@ -42,10 +42,13 @@ asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["packages", "apps", "."]
 markers = ["unit", "graph", "contract", "e2e", "appointment_eval"]
 # e2e needs the network, appointment_eval a real model (OPENROUTER_API_KEY, costs money)
-addopts = "-m 'not e2e and not appointment_eval'"
+# deepeval ships a pytest plugin (telemetry, test-run files): not loaded for our suite
+addopts = "-m 'not e2e and not appointment_eval' -p no:deepeval"
 
 [dependency-groups]
 dev = [
+    # ToolCorrectnessMetric in scripts/eval_appointments.py (no LLM judge, telemetry off)
+    "deepeval==4.3.7",
     "pytest==9.2.0",
     "pytest-asyncio==1.4.1",
     "ruff==0.17.3",
