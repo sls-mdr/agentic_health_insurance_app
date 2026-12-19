@@ -30,3 +30,11 @@ def test_tech_text_color_keeps_icons_and_alerts():
     assert '[class*="st-key-tech-"] span' not in STYLES
     # error/warning boxes inside the tech box keep their own text color
     assert ':not([role="alert"])' in STYLES
+
+
+def test_hide_tech_css_hides_only_tech_boxes():
+    from streamlit_ui.theme import HIDE_TECH
+
+    assert HIDE_TECH.strip().startswith('[class*="st-key-tech-"]')
+    assert "display: none" in HIDE_TECH
+    assert "st-key-answer-" not in HIDE_TECH and "st-key-user-" not in HIDE_TECH

@@ -59,5 +59,11 @@ STYLES = """
 """
 
 
-def inject_styles() -> None:
-    st.html(f"<style>{STYLES}</style>")
+# Hides every TECHNIK box at once (sidebar switch "Technik anzeigen").
+HIDE_TECH = """
+[class*="st-key-tech-"] { display: none !important; }
+"""
+
+
+def inject_styles(show_tech: bool = True) -> None:
+    st.html(f"<style>{STYLES}{'' if show_tech else HIDE_TECH}</style>")

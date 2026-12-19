@@ -142,7 +142,9 @@ def _handle_confirmation(client, person: str) -> None:
 
 def main() -> None:
     st.set_page_config(page_title="KK-Assistent", page_icon=":material/health_and_safety:")
-    inject_styles()
+    # one click shows or hides all TECHNIK boxes; only display changes, history stays
+    show_tech = st.sidebar.toggle("Technik anzeigen", value=True, key="show_tech")
+    inject_styles(show_tech)
     client = get_client()
     person = _select_profile(client)
     st.title(f"Hallo {first_name(st.session_state['person_name'])}")
