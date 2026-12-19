@@ -23,6 +23,29 @@ PAGES = {
     "developer": developer.render,
 }
 TONES = ("formal", "friendly", "concise")
+# shown in its own language, so the label does not change when the UI language changes
+LANG_NAMES = {"en": "English", "de": "Deutsch"}
+
+
+def _restore_option(key: str, options, label_prefix: str, extra: dict | None = None) -> None:
+    """Maps a label that the browser sent back (in the old UI language) to its option.
+
+    Streamlit's frontend may return the label it displayed instead of the option. Our labels
+    change with the UI language, so after a switch the value can be e.g. "German" instead of
+    "de". This runs before the widget is created, where writing session state is allowed.
+    """
+    ss = st.session_state
+    value = ss.get(key)
+    if value is None or value in options:
+        return
+    for option in options:
+        labels = {ui(f"{label_prefix}{option}", lang) for lang in UI_LANGS}
+        if extra:
+            labels.add(extra.get(option))
+        if value in labels:
+            ss[key] = option
+            return
+    del ss[key]
 CFG_KEY = developer.CFG
 
 
@@ -66,6 +89,9 @@ def main() -> None:
             engine, controller.default_chat_factory(settings)
         )
 
+    _restore_option("ui_lang", UI_LANGS, "lang.", LANG_NAMES)
+    _restore_option("tone", TONES, "tone.")
+    _restore_option("nav", list(PAGES), "nav.")
     lang = ss.get("ui_lang", "en")
     persons = {p.id: p.display_name for p in guarded(lang, engine.persons)}
     with st.sidebar:
@@ -81,7 +107,7 @@ def main() -> None:
         lang = st.selectbox(
             ui("side.ui_lang", lang),
             UI_LANGS,
-            format_func=lambda code: ui(f"lang.{code}", lang),
+            format_func=LANG_NAMES.__getitem__,
             key="ui_lang",
         )
         page = st.radio(

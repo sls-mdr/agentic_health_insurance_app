@@ -225,3 +225,26 @@ def test_cancel_dialog_for_a_booking_cancelled_meanwhile_shows_its_code(tmp_path
     assert not at.exception and not at.error
     assert not any(md.value.startswith("Shall I cancel") for md in at.markdown)
     assert any(ui("bookings.title", "en") == t.value for t in at.title)
+
+
+def test_labels_sent_back_after_a_language_switch_are_mapped_to_codes():
+    # Streamlit's frontend can send the label it showed (in the old UI language)
+    # instead of the option; the app must map it back instead of crashing.
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.session_state["ui_lang"] = "German"
+    at.session_state["tone"] = "Freundlich"
+    at.session_state["nav"] = "Was ich mir merke"
+    at.run()
+    assert not at.exception
+    assert at.session_state["ui_lang"] == "de"
+    assert at.session_state["tone"] == "friendly"
+    assert at.session_state["nav"] == "memory"
+
+
+def test_language_select_shows_stable_native_names():
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    box = next(s for s in at.sidebar.selectbox if s.key == "ui_lang")
+    assert list(box.options) == ["English", "Deutsch"]
+    box.select("de").run()
+    box = next(s for s in at.sidebar.selectbox if s.key == "ui_lang")
+    assert list(box.options) == ["English", "Deutsch"]
