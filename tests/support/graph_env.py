@@ -14,6 +14,8 @@ from agent_graphs.main_graph import build_main_graph
 from agent_graphs.runtime import GraphDeps, TurnContext
 from agent_graphs.tools import build_tool_registry
 from app_settings import Settings
+from appointments.seed_hamburg import seed_appointments
+from appointments.tables import appointments_metadata
 from data_access.models import Base
 from event_contracts import EventContext, EventEnvelope, InMemoryEventPublisher
 from infra.seed.dataset import build_dataset, load_dataset
@@ -44,11 +46,15 @@ class GraphEnv:
     async def create(cls, settings: Settings) -> "GraphEnv":
         engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool,
                                      connect_args={"check_same_thread": False})
+        # appointments tables of the main schema (the package's `person` shell is not used)
+        tables = [t for t in appointments_metadata.sorted_tables if t.name != "person"]
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(lambda c: appointments_metadata.create_all(c, tables=tables))
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with factory() as session:
             await load_dataset(session, build_dataset())
+            await seed_appointments(session, person_rows=False)
             await session.commit()
         return cls(settings, factory, engine)
 

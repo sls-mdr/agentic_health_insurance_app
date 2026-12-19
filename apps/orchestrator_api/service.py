@@ -310,7 +310,7 @@ def _pending_confirmation(snapshot: Any) -> Confirmation | None:
     pending = snapshot.values.get("pending")
     if not pending or "await_confirmation" not in snapshot.next:
         return None
-    internal = {"return_to", "on_reject"}  # routing hints, not for the person
+    internal = {"return_to", "on_reject", "lang"}  # routing hints, not for the person
     data = {k: v for k, v in (pending.get("data") or {}).items() if k not in internal}
     return Confirmation(confirmation_id=pending["confirmation_id"], kind=pending["kind"],
                         summary=pending["summary"], data=data)

@@ -42,8 +42,11 @@ def _clock(ctx: ToolCallContext) -> Callable[[], datetime]:
     return lambda: datetime.combine(ctx.today, datetime.now(TZ).time(), TZ)
 
 
-def build_appointment_service(ctx: ToolCallContext, tool_name: str | None = None
-                              ) -> AppointmentService:
+def build_appointment_service(ctx: ToolCallContext, tool_name: str | None = None, *,
+                              emit_events: bool = True) -> AppointmentService:
+    """emit_events=False for the graph's own lookups (language, consent, summaries):
+    only tool calls produce audit events."""
+
     async def on_event(event_type: str, payload: dict) -> None:
         await emit(ctx.events, ctx.publisher, event_type, payload, actor_type="tool",
                    data_classification="internal", tool_name=tool_name)
@@ -52,7 +55,7 @@ def build_appointment_service(ctx: ToolCallContext, tool_name: str | None = None
     return AppointmentService(
         SqlAppointmentStore(sf), SqlMemoryStore(sf),
         ctx.extras.get("travel") or _NoTravel(), MainPersonDirectory(sf),
-        on_event=on_event, clock=_clock(ctx),
+        on_event=on_event if emit_events else None, clock=_clock(ctx),
         travel_cache=ctx.extras.setdefault("travel_cache", {}))
 
 

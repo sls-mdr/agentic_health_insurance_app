@@ -40,5 +40,7 @@
   "label.mode.bike": "bike",
   "label.mode.foot": "on foot",
   "label.minutes": "{minutes} min",
-  "label.shared_booking": "Name and insurance number (simulated)"
+  "label.shared_booking": "Name and insurance number (simulated)",
+  "confirm.fact_revoke": "Shall I forget: {fact}?",
+  "label.shared_transfer": "start {start} (rounded: {lat}, {lon}) and location of {count} practices to {services}, without names or addresses"
 }

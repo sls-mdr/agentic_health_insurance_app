@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from typing import Literal
 from uuid import uuid4
 
@@ -65,9 +66,18 @@ def _correction(result: dict) -> str:
     return json.dumps({**result, "instruction": CORRECTION_INSTRUCTION})
 
 
+def _skipped(turn: TurnContext, skip: Callable[[str, dict], bool] | None, name: str,
+             args: dict) -> bool:
+    if skip is None or turn.deps.tools.spec(name).has_side_effect:
+        return False
+    return skip(name, args)
+
+
 async def run_tool_agent(*, turn: TurnContext, use_case: UseCase, system_prompt: str,
                          messages: list[BaseMessage], insured_person_id: str,
-                         conversation_id: str, max_rounds: int = 3) -> ToolAgentOutcome:
+                         conversation_id: str, max_rounds: int = 3,
+                         skip_confirmation: Callable[[str, dict], bool] | None = None,
+                         context: list[BaseMessage] | None = None) -> ToolAgentOutcome:
     """Model <-> tool loop (Spec 4.9).
 
     - Only tools allowed by the use-case policy are offered and executed.
@@ -75,13 +85,18 @@ async def run_tool_agent(*, turn: TurnContext, use_case: UseCase, system_prompt:
       round; a second invalid call in the same turn aborts.
     - Side-effect tools are never executed here; they become a PendingAction.
     - Timeouts are reported to the model and never retried automatically.
+    - `skip_confirmation(name, args)` may lift a policy confirmation for one call (e.g. an
+      external transfer the person already agreed to); it never lifts one for a tool
+      with a side effect. `context` messages follow the conversation (e.g. results of a
+      confirmed action).
     """
     deps = turn.deps
     registered = set(deps.tools.names())
     names = sorted(POLICIES[use_case].allowed_tools & registered)
     tools = deps.tools.openai_tools(names)
     role = role_for(use_case, "answer")
-    convo: list[BaseMessage] = [SystemMessage(system_prompt), *delimit_user_messages(messages)]
+    convo: list[BaseMessage] = [SystemMessage(system_prompt), *delimit_user_messages(messages),
+                                *(context or [])]
     results: list[ToolResult] = []
     invalid_calls = 0
     ctx = tool_context(turn, {"insured_person_id": insured_person_id,
@@ -105,7 +120,8 @@ async def run_tool_agent(*, turn: TurnContext, use_case: UseCase, system_prompt:
                 if invalid_calls > 1:
                     return aborted
                 content = _correction({"status": "rejected", "error_code": "tool_not_allowed"})
-            elif needs_confirmation(turn, use_case, name):
+            elif needs_confirmation(turn, use_case, name) and not _skipped(
+                    turn, skip_confirmation, name, args):
                 return ToolAgentOutcome(answer=None, tool_results=results,
                                         pending=pending_for(turn, name, args))
             else:

@@ -25,6 +25,9 @@ class MainState(TypedDict, total=False):
     master_data: dict  # open draft: {"field", "proposed"} or empty
     care_message_ids: list[str]  # the only messages that may reach a cloud model
     document_id: str | None
+    language: str  # answer language of the last appointment turn ("de" | "en")
+    last_clear_language: str | None  # language of the last unambiguous input
+    appointment: dict  # {"travel_consent": {"home": bool, "work": bool}}, per conversation
 
 
 PER_TURN_RESET: dict = {

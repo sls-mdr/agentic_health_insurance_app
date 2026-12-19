@@ -57,4 +57,7 @@ async def route_intent(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     if switched:
         # abandon the old flow's state
         update.update({"care": {}, "notice": {}, "master_data": {}, "awaiting_input": False})
+    if intent != Intent.APPOINTMENT_BOOKING and state.get("appointment"):
+        # leaving the appointment flow drops its consents (asked again when coming back)
+        update["appointment"] = {}
     return update

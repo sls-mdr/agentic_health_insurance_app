@@ -1,0 +1,16 @@
+{
+  "errors": {
+    "model_unavailable": "I can't process your request right now. Please try again in a few minutes.",
+    "internal": "Something went wrong. Please try again.",
+    "policy": "I can't process this request for security reasons.",
+    "tool_failed": "I couldn't retrieve the data just now. Please rephrase your question.",
+    "rate_limited": "You have sent many messages in a short time. Please wait a moment.",
+    "write_failed": "I couldn't save your request just now. Nothing was created. Please try again later."
+  },
+  "confirm": {
+    "question": "Please confirm this action:",
+    "rejected": "All right. Nothing was done.",
+    "stale": "This confirmation is no longer valid. Nothing was done.",
+    "done": "Done. The action was carried out."
+  }
+}

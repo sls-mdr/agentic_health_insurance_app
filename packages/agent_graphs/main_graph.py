@@ -15,6 +15,7 @@ from agent_graphs.nodes.safety import safety
 from agent_graphs.nodes.validate_input import validate_input
 from agent_graphs.runtime import GraphDeps, TurnContext
 from agent_graphs.state import MainState
+from agent_graphs.subgraphs.appointment_booking import build_appointment_subgraph
 from agent_graphs.subgraphs.benefit_history import build_benefit_subgraph
 from agent_graphs.subgraphs.care_guidance import build_care_subgraph
 from agent_graphs.subgraphs.master_data_change import build_master_data_subgraph
@@ -42,6 +43,8 @@ def _after_route(state: MainState) -> str:
         return "notice_objection"
     if state.get("intent") == Intent.MASTER_DATA_CHANGE.value:
         return "master_data_change"
+    if state.get("intent") == Intent.APPOINTMENT_BOOKING.value:
+        return "appointment_booking"
     return "fallback"
 
 
@@ -63,6 +66,7 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_node("care_guidance", build_care_subgraph())
     g.add_node("notice_objection", build_notice_subgraph())
     g.add_node("master_data_change", build_master_data_subgraph())
+    g.add_node("appointment_booking", build_appointment_subgraph())
     g.add_node("notice_after_review", guard_node(notice_after_review))
     g.add_node("notice_after_save", notice_after_save)
     g.add_node("fallback", fallback)
@@ -80,9 +84,11 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
                             {"benefit_history": "benefit_history", "care_guidance": "care_guidance",
                              "notice_objection": "notice_objection",
                              "master_data_change": "master_data_change",
+                             "appointment_booking": "appointment_booking",
                              "fallback": "fallback", "finalize": "finalize"})
     for use_case_node in ("benefit_history", "care_guidance", "notice_objection",
-                          "master_data_change", "notice_after_review"):
+                          "master_data_change", "appointment_booking",
+                          "notice_after_review"):
         g.add_conditional_edges(use_case_node, _after_use_case,
                                 {"prepare_confirmation": "prepare_confirmation",
                                  "finalize": "finalize"})
@@ -91,7 +97,8 @@ def build_main_graph(deps: GraphDeps, checkpointer: BaseCheckpointSaver):
     g.add_conditional_edges("execute_confirmed", after_execute,
                             {"finalize": "finalize",
                              "notice_after_review": "notice_after_review",
-                             "notice_after_save": "notice_after_save"})
+                             "notice_after_save": "notice_after_save",
+                             "appointment_booking": "appointment_booking"})
     g.add_edge("notice_after_save", "finalize")
     g.add_edge("fallback", "finalize")
     g.add_edge("finalize", END)

@@ -34,15 +34,20 @@ async def test_low_confidence_switch_stays(care_env):
 
 
 async def test_route_appointment_intent(graph_env):
+    from langchain_core.messages import AIMessage
+
     from agent_graphs.nodes.route_intent import USE_CASE_INTENTS, RouteDecision
     from agent_graphs.prompts import ROUTE_PROMPT
     from domain.texts import t
     from model_gateway import ModelRole
 
     graph_env.script(ModelRole.PRIVATE_DATA,
-                     [RouteDecision(intent=Intent.APPOINTMENT_BOOKING, confidence=0.9)])
+                     [RouteDecision(intent=Intent.APPOINTMENT_BOOKING, confidence=0.9),
+                      AIMessage("Für welches Fachgebiet?")])
     out = await graph_env.run("Ich brauche einen Termin beim Hautarzt")
     assert out["intent"] == "appointment_booking"
+    assert out["answer"] == "Für welches Fachgebiet?"
+    assert out["active_use_case"] == "appointment_booking"
     assert out["answer"] != t("fallback.later_phase")
     assert "intent.appointment.detected" in graph_env.event_types()
     assert Intent.APPOINTMENT_BOOKING in USE_CASE_INTENTS

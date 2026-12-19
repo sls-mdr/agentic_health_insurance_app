@@ -40,5 +40,7 @@
   "label.mode.bike": "Fahrrad",
   "label.mode.foot": "zu Fuß",
   "label.minutes": "{minutes} min",
-  "label.shared_booking": "Name und Versichertennummer (simuliert)"
+  "label.shared_booking": "Name und Versichertennummer (simuliert)",
+  "confirm.fact_revoke": "Soll ich vergessen: {fact}?",
+  "label.shared_transfer": "Startort {start} (gerundet: {lat}, {lon}) und Lage von {count} Praxen an {services}, ohne Namen und Adressen"
 }
