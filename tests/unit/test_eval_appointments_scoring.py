@@ -389,4 +389,4 @@ def test_summary_and_report_render(tmp_path: Path):
     assert "| tool_selection |" in text and "ToolCorrectnessMetric" in text
     assert "0.0123" in text and "m/x" in text
     assert "`b`" in text and "missing tools" in text
-    assert "/home/" not in text
+    assert str(Path(__file__).resolve().parents[2]) not in text  # no local paths
