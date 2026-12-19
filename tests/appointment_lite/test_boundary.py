@@ -46,21 +46,51 @@ def _allowed(name: str) -> bool:
     return any(name == a or name.startswith(a + ".") for a in ALLOWED_FIRST_PARTY)
 
 
-def test_lite_imports_only_allowed_modules():
-    files = [p for tree in TREES for p in tree.rglob("*.py")]
-    assert files
-    for path in files:
-        for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, ast.Import):
-                names = [a.name for a in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                names = [node.module]
-                if node.module == "observability":
-                    names = [f"observability.{a.name}" for a in node.names]
-            else:
+def _relative_target(path: Path, level: int, module: str | None) -> Path:
+    """Directory or module path a relative import points to."""
+    base = path.parent
+    for _ in range(level - 1):
+        base = base.parent
+    return base.joinpath(*module.split(".")) if module else base
+
+
+def violations(source: str, path: Path, tree_root: Path) -> list[str]:
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [a.name for a in node.names if not _allowed(a.name)]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level > 0:
+                # relative imports must stay inside the exported tree
+                target = _relative_target(path, node.level, node.module)
+                if not target.resolve().is_relative_to(tree_root.resolve()):
+                    found.append("." * node.level + (node.module or ""))
                 continue
-            for name in names:
-                assert _allowed(name), f"{path}: {name}"
+            names = [node.module or ""]
+            if node.module == "observability":
+                names = [f"observability.{a.name}" for a in node.names]
+            found += [n for n in names if not _allowed(n)]
+    return found
+
+
+def test_lite_imports_only_allowed_modules():
+    files = [(p, tree) for tree in TREES for p in tree.rglob("*.py")]
+    assert files
+    for path, tree in files:
+        assert violations(path.read_text(), path, tree) == [], path
+
+
+def test_boundary_check_catches_forbidden_imports():
+    tree = TREES[1]
+    here = tree / "x.py"
+    assert violations("from .fake_chat import FakeChat", here, tree) == []
+    assert violations("from observability import tracing", here, tree) == []
+    assert violations("from ..unit import conftest", here, tree) == ["..unit"]
+    assert violations("from .. import fakes", here, tree) == [".."]
+    assert violations("from app_settings import Settings", here, tree) == ["app_settings"]
+    assert violations("import agent_graphs.tools", here, tree) == ["agent_graphs.tools"]
+    assert violations("from observability import logging", here, tree) == ["observability.logging"]
+    assert violations("from tests.fakes import FakeChatModel", here, tree) == ["tests.fakes"]
 
 
 def test_tracing_module_is_settings_free():

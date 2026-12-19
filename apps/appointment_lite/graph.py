@@ -1,17 +1,21 @@
 """LangGraph agent of the lite shell: model with bound tools, confirmation gate, tools.
 
-    agent --(tool calls)--> gate --> tools --> agent
+    agent --(tool calls)--> prepare --> confirm --> tools --> agent
       \\--(no tool calls)--> END
 
 The four confirmations (fact, external transfer, booking, cancellation) sit in the graph,
-not in the prompt: ``gate`` stops with ``interrupt()`` and waits for
-``Command(resume={"approve": bool})``. Only calls the gate approved are executed. After an
-approved external transfer the consent holds for that start location for the rest of the
-conversation (one thread per person and session, see ``thread_id``).
+not in the prompt. ``prepare`` reads the database once and commits every confirmation
+request (kind, summary, args to run, start) to the state. ``confirm`` only walks that stored
+list and stops with ``interrupt()`` for each; it reads nothing, so a resume (which re-runs
+the node and matches answers by position) always meets the same requests in the same order.
+``tools`` executes only the stored, approved args. After an approved external transfer the
+consent holds for that start location for the rest of the conversation (one thread per
+person and session, see ``thread_id``).
 """
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable
 from typing import Annotated, Any, TypedDict
 
@@ -61,7 +65,9 @@ class LiteState(TypedDict, total=False):
     last_clear_language: Lang | None
     travel_consent: dict[str, bool]  # start kind -> consent, for this conversation
     tone: Tone
-    # internal: tool_call_id -> args the gate let through (consumed by the tools node)
+    # internal: confirmation requests of the current tool round (written by prepare)
+    pending: list[dict]
+    # internal: tool_call_id -> args to execute (consumed by the tools node)
     approved_calls: dict[str, dict]
 
 
@@ -153,10 +159,18 @@ def _fact_text(key: str, value: str | None, lang: Lang) -> str:
     return key if value is None else f"{key}: {value}"
 
 
+def _unknown_person(exc: LookupError) -> bool:
+    """The service raises a bare LookupError for an unknown person; KeyError and
+    IndexError are programming errors and are not masked."""
+    return type(exc) is LookupError
+
+
 async def _facts(service: AppointmentService, person_id: str) -> dict[str, str]:
     try:
         return (await service.profile_context(person_id))["facts"]
-    except LookupError:
+    except LookupError as exc:
+        if not _unknown_person(exc):
+            raise
         return {}
 
 
@@ -228,7 +242,7 @@ async def _execute(
     person_id: str,
     name: str,
     args: dict,
-    call_id: str,
+    idempotency_key: str,
     conversation_id: str,
 ) -> dict:
     d = TOOL_BY_NAME[name]
@@ -243,7 +257,7 @@ async def _execute(
         if name == "search_appointments":
             return await service.search_appointments(person_id, parsed)
         if name == "book_appointment":
-            return await service.book(person_id, parsed, call_id)
+            return await service.book(person_id, parsed, idempotency_key)
         if name == "cancel_appointment":
             return await service.cancel(person_id, parsed)
         if name == "save_profile_fact":
@@ -251,14 +265,16 @@ async def _execute(
                 person_id,
                 parsed,
                 conversation_id=conversation_id,
-                confirmation_reference=call_id,
-                idempotency_key=call_id,
+                confirmation_reference=idempotency_key,
+                idempotency_key=idempotency_key,
             )
     except AppointmentError as exc:
         return {"error": exc.code}
     except ValidationError:
         return {"error": "invalid_args"}
-    except LookupError:
+    except LookupError as exc:
+        if not _unknown_person(exc):
+            raise
         return {"error": "unknown_person"}
     return {"error": "unknown_tool"}
 
@@ -308,15 +324,22 @@ def build_lite_graph(
         out["messages"] = [reply]
         return out
 
-    async def gate(state: LiteState) -> dict:
+    async def prepare(state: LiteState) -> dict:
+        """All database reads for this round's confirmations happen here, once."""
         person = state["person_id"]
         lang = state.get("language") or "de"
-        consent = dict(state.get("travel_consent") or {})
+        consent = state.get("travel_consent") or {}
         service = service_factory()
+        calls = state["messages"][-1].tool_calls
+        counts = Counter(c["id"] for c in calls)
         replies: list[ToolMessage] = []
         approved: dict[str, dict] = {}
-        for call in state["messages"][-1].tool_calls:
+        pending: list[dict] = []
+        for call in calls:
             name, args, call_id = call["name"], call["args"], call["id"]
+            if counts[call_id] > 1:  # ambiguous: none of the calls with this id runs
+                replies.append(_tool_message(call_id, name, {"error": "duplicate_call_id"}))
+                continue
             d = TOOL_BY_NAME.get(name)
             if d is None or name not in enabled:
                 code = "unknown_tool" if d is None else "tool_disabled"
@@ -335,23 +358,55 @@ def build_lite_graph(
             except AppointmentError as exc:
                 replies.append(_tool_message(call_id, name, {"error": exc.code}))
                 continue
-            except LookupError:
+            except LookupError as exc:
+                if not _unknown_person(exc):
+                    raise
                 replies.append(_tool_message(call_id, name, {"error": "unknown_person"}))
                 continue
             if request is None:
                 approved[call_id] = args
                 continue
             summary, run_args, start = request
+            pending.append(
+                {
+                    "call_id": call_id,
+                    "tool": name,
+                    "kind": d.confirmation,
+                    "summary": summary,
+                    "run_args": run_args,
+                    "start": start,
+                }
+            )
+        return {"messages": replies, "approved_calls": approved, "pending": pending}
+
+    async def confirm(state: LiteState) -> dict:
+        """Only the stored requests, no reads: a resume replays exactly what was shown."""
+        consent = dict(state.get("travel_consent") or {})
+        approved = dict(state.get("approved_calls") or {})
+        replies: list[ToolMessage] = []
+        for req in state.get("pending") or []:
             answer = interrupt(
-                {"tool": name, "args": run_args, "kind": d.confirmation, "summary": summary}
+                {
+                    "tool": req["tool"],
+                    "args": req["run_args"],
+                    "kind": req["kind"],
+                    "summary": req["summary"],
+                }
             )
             if _approved(answer):
-                approved[call_id] = run_args
-                if start is not None:
-                    consent[start] = True
+                approved[req["call_id"]] = req["run_args"]
+                if req["start"] is not None:
+                    consent[req["start"]] = True
             else:
-                replies.append(_tool_message(call_id, name, {"status": "rejected_by_user"}))
-        return {"messages": replies, "approved_calls": approved, "travel_consent": consent}
+                replies.append(
+                    _tool_message(req["call_id"], req["tool"], {"status": "rejected_by_user"})
+                )
+        return {
+            "messages": replies,
+            "approved_calls": approved,
+            "travel_consent": consent,
+            "pending": [],
+        }
 
     async def tools(state: LiteState, config: RunnableConfig) -> dict:
         messages = state["messages"]
@@ -366,25 +421,31 @@ def build_lite_graph(
             call_id, name = call["id"], call["name"]
             if call_id in answered:
                 continue
-            if call_id not in approved:  # defence in depth: only gate-approved calls run
+            if call_id not in approved:  # defence in depth: only approved calls run
                 results.append(_tool_message(call_id, name, {"error": "not_confirmed"}))
+                answered.add(call_id)
                 continue
+            # providers may reuse ids such as call_0 across turns: scope the key
+            key = f"{conversation_id}:{call_id}"
             payload = await _execute(
-                service, state["person_id"], name, approved[call_id], call_id, conversation_id
+                service, state["person_id"], name, approved[call_id], key, conversation_id
             )
             results.append(_tool_message(call_id, name, payload))
+            answered.add(call_id)
         return {"messages": results, "approved_calls": {}}
 
     def route(state: LiteState) -> str:
         last = state["messages"][-1]
-        return "gate" if isinstance(last, AIMessage) and last.tool_calls else END
+        return "prepare" if isinstance(last, AIMessage) and last.tool_calls else END
 
     g = StateGraph(LiteState)
     g.add_node("agent", agent)
-    g.add_node("gate", gate)
+    g.add_node("prepare", prepare)
+    g.add_node("confirm", confirm)
     g.add_node("tools", tools)
     g.add_edge(START, "agent")
-    g.add_conditional_edges("agent", route, {"gate": "gate", END: END})
-    g.add_edge("gate", "tools")
+    g.add_conditional_edges("agent", route, {"prepare": "prepare", END: END})
+    g.add_edge("prepare", "confirm")
+    g.add_edge("confirm", "tools")
     g.add_edge("tools", "agent")
     return g.compile(checkpointer=checkpointer)

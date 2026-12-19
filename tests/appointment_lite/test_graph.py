@@ -14,7 +14,13 @@ from appointment_lite.graph import (
 )
 from appointments.service import AppointmentService
 from appointments.store_sql import SqlMemoryStore
-from appointments.tools import TOOL_DEFS, BookAppointmentArgs, SearchAppointmentsArgs
+from appointments.tools import (
+    TOOL_DEFS,
+    BookAppointmentArgs,
+    CancelAppointmentArgs,
+    SaveProfileFactArgs,
+    SearchAppointmentsArgs,
+)
 
 from .fake_chat import FakeChat, call
 
@@ -63,7 +69,7 @@ async def test_booking_interrupts_and_resumes(service_factory, store):
     out = await g.ainvoke(Command(resume={"approve": True}), cfg)
     bookings = await store.bookings("P101")
     assert len(bookings) == 1
-    assert bookings[0].idempotency_key == "call-book_appointment"  # tool_call_id
+    assert bookings[0].idempotency_key == "P101:s1:call-book_appointment"  # thread:call
     result = json.loads(tool_messages(out)[-1].content)
     assert result["status"] == "booked" and result["booking_id"] == bookings[0].id
     assert out["messages"][-1].content == "Der Termin ist gebucht."
@@ -127,7 +133,7 @@ async def test_person_switch_starts_fresh_thread(service_factory):
     )
     assert out["__interrupt__"]
     old = await g.aget_state(cfg_for("P102"))
-    assert old.values["travel_consent"] == {"home": True} and old.next == ("gate",)
+    assert old.values["travel_consent"] == {"home": True} and old.next == ("confirm",)
 
     assert thread_id("P101", "s1") != thread_id("P102", "s1")
     assert (await g.aget_state(cfg_for("P101", "s1"))).values == {}
@@ -404,3 +410,132 @@ async def test_two_confirmations_in_one_message(service_factory, store, session_
     assert by_id["f1"] == {"status": "rejected_by_user"}
     assert by_id["b1"]["status"] == "booked"
     assert out["messages"][-1].content == "Erledigt."
+
+
+def _calls(*specs: tuple[str, dict, str]) -> AIMessage:
+    return AIMessage(
+        "", tool_calls=[{"name": n, "args": a, "id": i, "type": "tool_call"} for n, a, i in specs]
+    )
+
+
+async def test_db_change_before_resume_does_not_shift_approvals(service_factory, store):
+    # two cancellations; B1 is cancelled elsewhere while its confirmation is shown
+    svc = service_factory()
+    res = await svc.search_appointments("P101", SearchAppointmentsArgs(practice_ids=["PR-GP-01"]))
+    b1 = await svc.book("P101", BookAppointmentArgs(slot_id=res["slots"][0]["slot_id"]), "k1")
+    b2 = await svc.book("P101", BookAppointmentArgs(slot_id=res["slots"][1]["slot_id"]), "k2")
+    g, _ = graph(
+        service_factory,
+        [
+            _calls(
+                ("cancel_appointment", {"booking_id": b1["booking_id"]}, "c1"),
+                ("cancel_appointment", {"booking_id": b2["booking_id"]}, "c2"),
+            ),
+            AIMessage("Erledigt."),
+        ],
+    )
+    cfg = cfg_for("P101")
+    out = await g.ainvoke(
+        {"messages": [HumanMessage("Storniere bitte beide Termine")], "person_id": "P101"}, cfg
+    )
+    first = out["__interrupt__"][0].value
+    assert first["args"] == {"booking_id": b1["booking_id"]}
+
+    await svc.cancel("P101", CancelAppointmentArgs(booking_id=b1["booking_id"]))  # elsewhere
+
+    out = await g.ainvoke(Command(resume={"approve": True}), cfg)  # approves B1 only
+    second = out["__interrupt__"][0].value
+    assert second["args"] == {"booking_id": b2["booking_id"]}  # B2 still asks on its own
+    assert [b.id for b in await store.bookings("P101")] == [b2["booking_id"]]
+
+    out = await g.ainvoke(Command(resume={"approve": False}), cfg)
+    assert [b.id for b in await store.bookings("P101")] == [b2["booking_id"]]
+    by_id = {m.tool_call_id: json.loads(m.content) for m in tool_messages(out)}
+    assert by_id["c1"] == {"error": "already_cancelled"}  # an error, not a silent shift
+    assert by_id["c2"] == {"status": "rejected_by_user"}
+
+
+async def test_fact_changed_before_resume_hits_conflict(service_factory, session_factory):
+    memory = SqlMemoryStore(session_factory)
+    g, _ = graph(
+        service_factory,
+        [
+            call("save_profile_fact", {"key": "preferred_time_of_day", "value": None}),
+            AIMessage("Das hat sich inzwischen geändert."),
+        ],
+    )
+    cfg = cfg_for("P102")
+    out = await g.ainvoke(
+        {"messages": [HumanMessage("Vergiss bitte meine Wunschzeit")], "person_id": "P102"}, cfg
+    )
+    value = out["__interrupt__"][0].value
+    assert value["args"]["expected"] == "morning"
+    assert value["summary"] == "Soll ich vergessen: Sie bevorzugen Termine am Vormittag?"
+
+    # the fact changes elsewhere while the confirmation is shown
+    await service_factory().save_fact(
+        "P102",
+        SaveProfileFactArgs(key="preferred_time_of_day", value="afternoon", expected="morning"),
+        conversation_id="other",
+        confirmation_reference="x",
+        idempotency_key="x",
+    )
+
+    out = await g.ainvoke(Command(resume={"approve": True}), cfg)
+    assert json.loads(tool_messages(out)[-1].content) == {"error": "stale_value"}
+    assert (await memory.current("P102"))["preferred_time_of_day"].value == "afternoon"
+
+
+async def test_duplicate_call_ids_in_one_message_run_nothing(service_factory, store):
+    slot = await first_slot(service_factory)
+    g, _ = graph(
+        service_factory,
+        [
+            _calls(
+                ("book_appointment", {"slot_id": slot}, "dup"), ("get_profile_context", {}, "dup")
+            ),
+            AIMessage("Fehler."),
+        ],
+    )
+    out = await g.ainvoke(
+        {"messages": [HumanMessage("Buche bitte den Termin")], "person_id": "P101"}, cfg_for("P101")
+    )
+    assert "__interrupt__" not in out
+    results = [json.loads(m.content) for m in tool_messages(out)]
+    assert results == [{"error": "duplicate_call_id"}] * 2
+    assert await store.bookings("P101") == []
+
+
+async def test_reused_call_id_across_turns_books_again(service_factory, store):
+    svc = service_factory()
+    res = await svc.search_appointments("P101", SearchAppointmentsArgs(practice_ids=["PR-GP-01"]))
+    s1, s2 = res["slots"][0]["slot_id"], res["slots"][1]["slot_id"]
+    g, _ = graph(
+        service_factory,
+        [
+            call("book_appointment", {"slot_id": s1}, id="call_0"),
+            AIMessage("Gebucht."),
+            call("book_appointment", {"slot_id": s2}, id="call_0"),
+            AIMessage("Auch gebucht."),
+        ],
+    )
+    cfg = cfg_for("P101")
+    await g.ainvoke(
+        {"messages": [HumanMessage("Buche bitte den ersten Termin")], "person_id": "P101"}, cfg
+    )
+    await g.ainvoke(Command(resume={"approve": True}), cfg)
+    # same provider id in another conversation must not collide either
+    cfg2 = cfg_for("P101", "s2")
+    await g.ainvoke(
+        {"messages": [HumanMessage("Buche bitte den zweiten Termin")], "person_id": "P101"}, cfg2
+    )
+    await g.ainvoke(Command(resume={"approve": True}), cfg2)
+    assert {b.slot_id for b in await store.bookings("P101")} == {s1, s2}
+
+
+def test_only_the_person_lookup_error_means_unknown_person():
+    from appointment_lite.graph import _unknown_person
+
+    assert _unknown_person(LookupError("unknown person: P999"))
+    assert not _unknown_person(KeyError("facts"))
+    assert not _unknown_person(IndexError(0))
