@@ -37,7 +37,7 @@ SECRET_PATTERNS = [
     re.compile(r"sk-[A-Za-z0-9]{20,}"),
     re.compile(r"lsv2_[\w-]{8,}"),
     re.compile(r"(?:OPENROUTER|LANGSMITH)_API_KEY\s*=\s*\S+"),
-    re.compile(r"/home/|/Users/|[A-Z]:\\\\Users"),
+    re.compile(r"/(?:home|Users)/|[A-Z]:\\\\Users"),  # local paths
 ]
 RESPONSE_PLACEHOLDER = (
     "## Response\n\n_To be filled in by the builder: for each point, what was implemented "
