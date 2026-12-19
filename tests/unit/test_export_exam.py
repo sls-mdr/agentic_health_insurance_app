@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 import subprocess
 import sys
 import warnings
@@ -46,6 +47,10 @@ def fake_source(root: Path, manifest: dict, files: dict[str, str]) -> Path:
     for rel, text in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text)
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "init"], check=True)
     return root
 
 
@@ -203,6 +208,74 @@ def test_exported_tree_has_no_main_repo_imports(exported):
             )
             if top == "observability":
                 assert name in ("observability", "observability.tracing"), f"{path}: {name}"
+
+
+def test_untracked_and_ignored_files_are_never_copied(tmp_path):
+    src = fake_source(
+        tmp_path / "src", {"copy": [{"from": "pkg/**", "to": "pkg"}]}, {"pkg/a.py": "a"}
+    )
+    (src / ".gitignore").write_text("*.db\n")
+    (src / "pkg/.env").write_text("OPENROUTER_API_KEY=secret")
+    (src / "pkg/x.db").write_text("db")
+    (src / "pkg/new.py").write_text("untracked")
+    target = git_init(tmp_path / "exam")
+    export(target, source_root=src)
+    assert (target / "pkg/a.py").exists()
+    for name in (".env", "x.db", "new.py"):
+        assert not (target / "pkg" / name).exists(), name
+
+
+def test_strict_refuses_dirty_source_unless_allowed(tmp_path):
+    src = fake_source(tmp_path / "src", {"copy": [{"from": "a.py", "to": "."}]}, {"a.py": "a"})
+    target = git_init(tmp_path / "exam")
+    export(target, source_root=src, strict=True)  # clean: fine
+    (src / "a.py").write_text("changed")
+    with pytest.raises(ExportError, match="uncommitted"):
+        export(target, source_root=src, strict=True)
+    export(target, source_root=src, strict=True, allow_dirty=True)
+    assert "uncommitted" in (target / "EXPORTED_FROM").read_text()
+    export(target, source_root=src)  # not strict: dirty is only flagged
+
+
+def test_refuses_destination_symlink_leaving_target(tmp_path):
+    src = fake_source(
+        tmp_path / "src", {"copy": [{"from": "pkg/**", "to": "pkg"}]}, {"pkg/a.py": "a"}
+    )
+    target = git_init(tmp_path / "exam")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (target / "pkg").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ExportError, match="leaves the target"):
+        export(target, source_root=src)
+    assert list(outside.iterdir()) == []
+
+
+LEAKS = [
+    re.compile(r"sls-mdr"),
+    re.compile(r"/home/"),
+    re.compile(r"[\w.+-]+@(?:gmail|googlemail|web|gmx|outlook|icloud)\.\w+"),
+    re.compile(r"sk-or-[\w-]{8,}"),
+    re.compile(r"lsv2_[\w-]{8,}"),
+    re.compile(r"^\s*LANGSMITH_PROJECT\s*=", re.MULTILINE),  # set in an env-style file
+    re.compile(r"agentic_health_insurance_app|\.superpowers"),
+]
+
+
+def test_no_private_data_in_any_exported_file(exported):
+    files = [
+        p
+        for p in exported.rglob("*")
+        if p.is_file() and ".git" not in p.relative_to(exported).parts and p.name != "uv.lock"
+    ]
+    assert len(files) > 50
+    for path in files:
+        try:
+            text = path.read_text()
+        except UnicodeDecodeError:
+            continue
+        for pattern in LEAKS:
+            match = pattern.search(text)
+            assert match is None, f"{path.relative_to(exported)}: {match.group(0)}"
 
 
 def test_exam_templates_are_clean(exported):

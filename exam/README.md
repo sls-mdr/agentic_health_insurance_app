@@ -289,7 +289,7 @@ asks for another time of day); travel times include the car.
 
 | Level | Task | Status | Where |
 |---|---|---|---|
-| Easy 1 | LLM critique (usability, security, prompts) | Done by a model of another family | [`scripts/llm_critique.py`](scripts/llm_critique.py), [`docs/llm_critique.md`](docs/llm_critique.md) |
+| Easy 1 | LLM critique (usability, security, prompts) | A script asks a model of another family for a critique; the report holds its answer | [`scripts/llm_critique.py`](scripts/llm_critique.py), [`docs/llm_critique.md`](docs/llm_critique.md) |
 | Easy 2 | Personality | Tone formal / friendly / concise in the sidebar, changes the system prompt | [`packages/appointments/prompts.py`](packages/appointments/prompts.py), [`apps/appointment_lite/app.py`](apps/appointment_lite/app.py) |
 | Easy 3 | Choose the LLM | List of OpenRouter model IDs on the developer page | [`apps/appointment_lite/llm.py`](apps/appointment_lite/llm.py), [`views/developer.py`](apps/appointment_lite/views/developer.py) |
 | Easy 4 | Temperature, max tokens | Sliders on the developer page | [`views/developer.py`](apps/appointment_lite/views/developer.py), [`llm.py`](apps/appointment_lite/llm.py) |
@@ -304,7 +304,7 @@ asks for another time of day); travel times include the car.
 | Medium 8 | Security guard, developer settings separate | Input guard, confirmation gates, person from the session; separate developer page | [`graph.py`](apps/appointment_lite/graph.py), [`app.py`](apps/appointment_lite/app.py) |
 | Hard 1 | Agentic RAG | **Omitted on purpose:** no document corpus, all data is structured (see above) | – |
 | Hard 2 | Observability | LangSmith (EU, agent address), optional | [`packages/observability/tracing.py`](packages/observability/tracing.py), [`settings.py`](apps/appointment_lite/settings.py) |
-| Hard 3 | Evaluation report (DeepEval) | Tool-call evaluation DE/EN | [`tests/appointment_eval/`](tests/appointment_eval/), [`scripts/eval_appointments.py`](scripts/eval_appointments.py), [`docs/evaluation_report.md`](docs/evaluation_report.md) |
+| Hard 3 | Evaluation report (DeepEval) | Tool-call evaluation DE/EN; results are in the report | [`tests/appointment_eval/`](tests/appointment_eval/), [`scripts/eval_appointments.py`](scripts/eval_appointments.py), [`docs/evaluation_report.md`](docs/evaluation_report.md) |
 | Hard 4 | Agent that learns from feedback | **Omitted on purpose:** a booking agent should behave predictably; ratings are collected for a human to review | – |
 | Hard 5 | External data sources | HVV timetables (GTFS via Transitous) and OpenStreetMap routing enrich the answers | [`packages/appointments/travel.py`](packages/appointments/travel.py) |
 
@@ -314,9 +314,10 @@ interface would add loading and trust questions without a use case. The tool swi
 
 ## Evaluation
 
-[`docs/evaluation_report.md`](docs/evaluation_report.md) evaluates tool calling in German and
-English against a real model: right tool (DeepEval `ToolCorrectnessMetric`), right arguments,
-confirmation respected and answer language (own scorer). Cases are in
+[`docs/evaluation_report.md`](docs/evaluation_report.md) is the report of the tool-calling
+evaluation in German and English against a real model. It checks the right tool (DeepEval
+`ToolCorrectnessMetric`), the right arguments, that confirmations are respected and the answer
+language (own scorer); see the report for the cases, models and results. Cases are in
 [`tests/appointment_eval/`](tests/appointment_eval/); run them with `make appointment-eval`.
 [`docs/llm_critique.md`](docs/llm_critique.md) holds the critique by a model of another family
 (`make llm-critique`).

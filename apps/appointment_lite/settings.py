@@ -19,7 +19,7 @@ class LiteSettings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None
     langsmith_endpoint: str = "https://eu.api.smith.langchain.com"
-    langsmith_agent_id: str = "krankenkassen-app"
+    langsmith_agent_id: str = "appointments-hamburg"
     langsmith_agent_environment: Literal["local", "development", "staging", "production"] = "local"
 
 
