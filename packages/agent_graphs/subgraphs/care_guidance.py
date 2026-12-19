@@ -2,7 +2,17 @@
 
 care_collect (clarify role and needs, max 3 questions) → care_rag_answer (RAG with the
 reasoning model, rule-based next steps) → care_offer (offer a callback).
-Once a callback was offered, the next turn goes to care_callback (confirmed callback)."""
+Once a callback was offered, the next turn goes to care_callback (confirmed callback).
+
+Profile facts (spec 9): care_collect detects a fact in the person's last message with
+`detect_fact` (regex, no model) and keeps the candidate in the care state only, never in a
+cloud prompt. care_offer adds a separate paragraph when the value is new or changed. The
+follow-up turn goes to care_fact (a confirmation for save_profile_fact) only when an offer
+is open and the message holds an explicit "merken"/"speichern" phrase without a negation;
+otherwise the callback path decides (so "Ja, bitte Rückruf" still books the callback)."""
+
+import re
+from uuid import uuid4
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -11,15 +21,21 @@ from langgraph.runtime import Runtime
 from pydantic import BaseModel
 
 from agent_graphs.guard import guard_node
+from agent_graphs.nodes.begin_turn import last_user_text
 from agent_graphs.prompts import CALLBACK_PROMPT, CARE_ANSWER_INSTRUCTIONS, wrap_user
 from agent_graphs.prompts import CARE_COLLECT as PROMPTS_CARE_COLLECT
 from agent_graphs.runtime import TurnContext
 from agent_graphs.state import MainState
-from agent_graphs.tool_agent import PendingAction, run_tool_agent
+from agent_graphs.subgraphs.appointment_booking import fact_text
+from agent_graphs.tool_agent import PendingAction, run_tool_agent, tool_context
+from agent_graphs.tools.appointments import build_appointment_service
 from agent_graphs.tools.care import mask_phone
+from appointments.store_sql import NONE_SENTINEL
+from appointments.texts import tt
 from data_access import ContactPointRepository, ProfileRepository
 from domain import InsuredProfile, UseCase
 from domain.care import CareSlots, NextStep, derive_next_steps, merge_slots, next_missing_slot
+from domain.profile_facts import detect_fact
 from domain.texts import t
 from model_gateway.policy import POLICIES, role_for
 from rag.citations import select_displayed_sources, validate_citations
@@ -28,6 +44,8 @@ from security.cloud_filter import filter_for_role, scrub_text
 from tool_contracts import ToolResult
 
 HISTORY_TURNS = 6
+SAVE_PHRASE = re.compile(r"\b(merk\w*|speicher\w*)", re.IGNORECASE)
+NEGATION = re.compile(r"\b(nicht|nein|kein\w*|nie)\b", re.IGNORECASE)
 
 CARE_COLLECT_PROMPT = PROMPTS_CARE_COLLECT
 
@@ -74,6 +92,10 @@ async def care_collect(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     profile = await load_profile(turn, state["insured_person_id"])
     related = await load_related(turn, state["insured_person_id"])
     care = dict(state.get("care") or {})
+    candidate = detect_fact(last_user_text(state))  # deterministic, state only
+    if candidate:
+        care["fact_candidate"] = {"key": candidate[0], "value": candidate[1]}
+        care.pop("fact_offered", None)
     old = CareSlots.model_validate(care.get("slots") or {})
     extraction = await turn.gateway.structured(
         role_for(UseCase.CARE_GUIDANCE, "care_collect"), CareExtraction,
@@ -164,10 +186,33 @@ async def care_rag_answer(state: MainState, runtime: Runtime[TurnContext],
             "tool_results": [steps_result.model_dump(mode="json")]}
 
 
+async def current_facts(turn: TurnContext, state: MainState) -> tuple[dict, str | None]:
+    """(stored facts, effective has_car as "true"/"false"): master data only counts for
+    has_car when no fact exists, like in the appointment service."""
+    service = build_appointment_service(tool_context(turn, state), emit_events=False)
+    context = await service.profile_context(state["insured_person_id"])
+    return context["facts"], "true" if context["has_car"] else "false"
+
+
 async def care_offer(state: MainState, runtime: Runtime[TurnContext]) -> dict:
     care = {**(state.get("care") or {}), "callback_offered": True}
-    return {"answer": f"{state.get('answer') or ''}\n\n{t('care.offer_callback')}",
-            "care": care, "awaiting_input": True}
+    answer = f"{state.get('answer') or ''}\n\n{t('care.offer_callback')}"
+    candidate = care.get("fact_candidate")
+    care.pop("fact_offered", None)
+    if candidate:
+        key, value = candidate["key"], candidate["value"]
+        try:
+            facts, has_car = await current_facts(runtime.context, state)
+        except LookupError:
+            facts, has_car = {}, None
+        effective = has_car if key == "has_car" else facts.get(key)
+        text = fact_text(key, value, "de")
+        if effective == value:  # known: nothing to offer, the callback offer stays alone
+            care.pop("fact_candidate")
+        else:
+            answer += f"\n\n{t('profile.offer', fact=text)}"
+            care["fact_offered"] = True
+    return {"answer": answer, "care": care, "awaiting_input": True}
 
 
 def _after_answer(state: MainState) -> str:
@@ -195,6 +240,27 @@ async def care_callback(state: MainState, runtime: Runtime[TurnContext]) -> dict
             "awaiting_input": False}
 
 
+async def care_fact(state: MainState, runtime: Runtime[TurnContext]) -> dict:
+    """"Ja, bitte merken": a confirmation for save_profile_fact, built without a model.
+    Nothing is saved before the person approves."""
+    turn = runtime.context
+    care = dict(state.get("care") or {})
+    candidate = care.pop("fact_candidate")
+    care.pop("fact_offered", None)
+    key, value = candidate["key"], candidate["value"]
+    facts, _ = await current_facts(turn, state)
+    # expected guards against a concurrent change of the stored fact (not master data)
+    expected = facts.get(key, NONE_SENTINEL)
+    text = fact_text(key, value, "de")
+    pending = PendingAction(
+        confirmation_id=uuid4().hex, kind="action", tool_name="save_profile_fact",
+        args={"key": key, "value": value, "expected": expected},
+        summary=tt("confirm.fact", "de", fact=text),
+        data={"confirmation": "fact", "fact": text, "lang": "de"})
+    return {"active_use_case": UseCase.CARE_GUIDANCE.value, "care": care,
+            "pending": pending.model_dump()}
+
+
 async def describe_callback(turn: TurnContext, state: MainState,
                             pending: PendingAction) -> PendingAction:
     """Human-readable confirmation: purpose, contact point, topic, time, masked phone."""
@@ -212,7 +278,19 @@ async def describe_callback(turn: TurnContext, state: MainState,
                                       "data": data})
 
 
+def wants_fact_saved(state: MainState) -> bool:
+    """Both offers can be open. An explicit save phrase picks the fact, anything else
+    (including "Ja, bitte") goes the callback path."""
+    care = state.get("care") or {}
+    if not (care.get("fact_offered") and care.get("fact_candidate")):
+        return False
+    text = last_user_text(state)
+    return bool(SAVE_PHRASE.search(text)) and not NEGATION.search(text)
+
+
 def _entry(state: MainState) -> str:
+    if wants_fact_saved(state):
+        return "fact"
     return "callback" if (state.get("care") or {}).get("callback_offered") else "collect"
 
 
@@ -223,8 +301,10 @@ def build_care_subgraph():
     g.add_node("care_rag_answer", guard_node(care_rag_answer))
     g.add_node("care_offer", care_offer)
     g.add_node("care_callback", guard_node(care_callback))
-    g.add_conditional_edges(START, _entry, {"callback": "care_callback",
+    g.add_node("care_fact", guard_node(care_fact))
+    g.add_conditional_edges(START, _entry, {"callback": "care_callback", "fact": "care_fact",
                                             "collect": "care_accept"})
+    g.add_edge("care_fact", END)
     g.add_edge("care_accept", "care_collect")
     g.add_edge("care_callback", END)
     g.add_conditional_edges("care_collect", _after_collect,

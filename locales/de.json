@@ -39,6 +39,10 @@
     "insufficient": "Dazu habe ich in meinen geprüften Quellen keine passende Information gefunden. Bitte formulieren Sie Ihre Frage anders oder wenden Sie sich an Ihre Kasse.",
     "general_info_label": "Allgemeine Einordnung:"
   },
+  "profile": {
+    "offer": "Ich habe noch etwas bemerkt: {fact}. Soll ich mir das für künftige Gespräche merken? Dann schreiben Sie „Ja, bitte merken“. Ich speichere nichts ohne Ihre Bestätigung.",
+    "known": "{fact}, das habe ich mir bereits gemerkt."
+  },
   "care": {
     "ask": {
       "care_role": "Fragen Sie für sich selbst oder für eine angehörige Person?",

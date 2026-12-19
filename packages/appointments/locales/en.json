@@ -32,6 +32,8 @@
   "fact.preferred_language.en": "You prefer English",
   "fact.needs_accessibility.true": "You need a barrier-free practice",
   "fact.needs_accessibility.false": "You don't need a barrier-free practice",
+  "fact.preferred_contact_time.morning": "You are best reached in the morning",
+  "fact.preferred_contact_time.afternoon": "You are best reached in the afternoon",
   "fact.preferred_contact_time": "Best time to reach you: {value}",
   "label.start.home": "home",
   "label.start.work": "work",
