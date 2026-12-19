@@ -1,7 +1,6 @@
 """Chat page: history from the checkpointer, tool cards, confirmation dialog, cost, thumbs."""
 
 import json
-import logging
 
 import streamlit as st
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMessage
@@ -9,9 +8,7 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, ToolMes
 from appointment_lite.controller import TurnResult, fact_label
 from appointment_lite.feedback import FeedbackStore
 from appointment_lite.ui_texts import UiLang, ui
-from appointment_lite.views import AppContext, format_when
-
-logger = logging.getLogger("appointment_lite.ui")
+from appointment_lite.views import AppContext, format_when, guarded, log_failure
 
 QUEUED = "queued_message"  # set by the help page
 
@@ -26,16 +23,16 @@ def _text(msg: AnyMessage) -> str:
 # --- tool cards --------------------------------------------------------------------------
 
 
-def _rows_practices(data: dict) -> list[dict]:
+def _rows_practices(data: dict, lang: UiLang) -> list[dict]:
     return [
         {
-            "ID": p.get("id"),
-            "Name": p.get("name"),
-            "District": p.get("district"),
-            "Languages": ", ".join(p.get("languages") or []),
-            "Accessible": p.get("accessible"),
-            "Known": p.get("known"),
-            "km": p.get("distance_km"),
+            ui("col.id", lang): p.get("id"),
+            ui("col.name", lang): p.get("name"),
+            ui("col.district", lang): p.get("district"),
+            ui("col.languages", lang): ", ".join(p.get("languages") or []),
+            ui("col.accessible", lang): p.get("accessible"),
+            ui("col.known", lang): p.get("known"),
+            ui("col.km", lang): p.get("distance_km"),
         }
         for p in data.get("practices", [])
     ]
@@ -43,19 +40,22 @@ def _rows_practices(data: dict) -> list[dict]:
 
 def _rows_slots(data: dict, lang: UiLang) -> list[dict]:
     return [
-        {"Practice": s.get("practice_id"), "When": format_when(s["start"], lang)}
+        {
+            ui("col.practice", lang): s.get("practice_id"),
+            ui("col.when", lang): format_when(s["start"], lang),
+        }
         for s in data.get("slots", [])
     ]
 
 
-def _rows_travel(data: dict) -> list[dict]:
+def _rows_travel(data: dict, lang: UiLang) -> list[dict]:
     return [
         {
-            "Practice": opt.get("practice_id"),
-            "Mode": leg.get("mode"),
-            "Status": leg.get("status"),
-            "Minutes": leg.get("duration_min"),
-            "Transfers": leg.get("transfers"),
+            ui("col.practice", lang): opt.get("practice_id"),
+            ui("col.mode", lang): leg.get("mode"),
+            ui("col.status", lang): leg.get("status"),
+            ui("col.minutes", lang): leg.get("duration_min"),
+            ui("col.transfers", lang): leg.get("transfers"),
         }
         for opt in data.get("options", [])
         for leg in opt.get("legs", [])
@@ -95,9 +95,9 @@ def render_tool_card(msg: ToolMessage, lang: UiLang) -> None:
     else:
         with st.expander(title):
             rows = {
-                "search_practices": lambda: _rows_practices(data),
+                "search_practices": lambda: _rows_practices(data, lang),
                 "search_appointments": lambda: _rows_slots(data, lang),
-                "calculate_travel_options": lambda: _rows_travel(data),
+                "calculate_travel_options": lambda: _rows_travel(data, lang),
             }.get(name)
             if rows is not None and rows():
                 st.dataframe(rows(), hide_index=True, width="stretch")
@@ -161,11 +161,14 @@ def render_history(ctx: AppContext, messages: list[AnyMessage]) -> None:
 # --- confirmation ------------------------------------------------------------------------
 
 
-def _answer(ctx: AppContext, approve: bool) -> None:
+def _answer(ctx: AppContext, approve: bool, interrupt_id: str) -> None:
     try:
-        ctx.chat.resume(approve, **ctx.who)
-    except Exception:
-        logger.exception("resume failed")
+        ctx.chat.resume(approve, interrupt_id, **ctx.who)  # stale ids do nothing
+    except TimeoutError:
+        log_failure("resume", TimeoutError())
+        st.session_state["chat_notice"] = ui("chat.resume_timeout", ctx.lang)
+    except Exception as exc:
+        log_failure("resume", exc)
         st.session_state["chat_notice"] = ui("chat.error", ctx.lang)
     st.rerun()
 
@@ -173,13 +176,16 @@ def _answer(ctx: AppContext, approve: bool) -> None:
 def open_confirmation(ctx: AppContext, payload: dict) -> None:
     """st.dialog with the fixed confirmation text; the answer resumes the graph."""
 
+    iid = payload["interrupt_id"]
+
     def body() -> None:
         st.markdown(payload.get("summary", ""))
         approve_col, reject_col = st.columns(2)
-        if approve_col.button(ui("confirm.approve", ctx.lang), type="primary", key="cf-yes"):
-            _answer(ctx, True)
-        if reject_col.button(ui("confirm.reject", ctx.lang), key="cf-no"):
-            _answer(ctx, False)
+        # keys per interrupt: a click meant for one confirmation never answers the next
+        if approve_col.button(ui("confirm.approve", ctx.lang), type="primary", key=f"cf-yes-{iid}"):
+            _answer(ctx, True, iid)
+        if reject_col.button(ui("confirm.reject", ctx.lang), key=f"cf-no-{iid}"):
+            _answer(ctx, False, iid)
 
     st.dialog(ui("confirm.title", ctx.lang))(body)()
 
@@ -200,18 +206,21 @@ def render(ctx: AppContext) -> None:
     st.caption(ui("app.caption", ctx.lang))
     if not ctx.model_ready:
         st.info(ui("chat.no_key", ctx.lang))
-    render_history(ctx, ctx.chat.messages(**ctx.who))
+    messages = guarded(ctx.lang, ctx.chat.messages, **ctx.who)
+    render_history(ctx, messages)
     notice = st.session_state.pop("chat_notice", None)
     if notice:
         with st.chat_message("assistant"):
             st.warning(notice)
 
-    pending = ctx.chat.pending(**ctx.who)
+    pending = guarded(ctx.lang, ctx.chat.pending, **ctx.who)
     prompt = st.chat_input(
         ui("chat.placeholder", ctx.lang), disabled=pending is not None, key="chat_input"
     )
     if pending is not None:
-        # no new message until the confirmation is answered (open tool calls otherwise)
+        # no new message until the confirmation is answered (open tool calls otherwise);
+        # a queued help sentence is dropped, it must not be sent later unseen
+        st.session_state.pop(QUEUED, None)
         st.warning(ui("chat.pending", ctx.lang))
         st.button(ui("chat.show_confirmation", ctx.lang), key="cf-show")  # rerun reopens
         open_confirmation(ctx, pending)
@@ -231,11 +240,15 @@ def render(ctx: AppContext) -> None:
                 cfg=ctx.cfg,
                 model_ready=ctx.model_ready,
             )
-    except Exception:
-        logger.exception("chat turn failed")
+    except Exception as exc:
+        log_failure("send", exc)
         with st.chat_message("assistant"):
             st.warning(ui("chat.error", ctx.lang))
         return
+    if res.status == "pending" and res.code == "blocked":
+        # the message was not sent: a confirmation opened meanwhile (e.g. another tab)
+        st.session_state["chat_notice"] = ui("chat.pending", ctx.lang)
+        st.rerun()
     message = _notice(res, ctx.lang)
     if message:
         with st.chat_message("assistant"):

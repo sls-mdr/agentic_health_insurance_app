@@ -6,7 +6,7 @@ import streamlit as st
 
 from appointment_lite.controller import fact_label
 from appointment_lite.ui_texts import ui
-from appointment_lite.views import AppContext, format_when
+from appointment_lite.views import AppContext, format_when, guarded
 from appointments.models import FactKey
 
 FLASH = "memory_flash"
@@ -19,7 +19,7 @@ def _confirm_revoke(ctx: AppContext, key: str, value: str) -> None:
         yes, no = st.columns(2)
         if yes.button(ui("confirm.approve", ctx.lang), type="primary", key="rv-yes"):
             st.session_state.pop(TARGET, None)
-            result = ctx.engine.revoke_fact(ctx.person_id, key, value)
+            result = guarded(ctx.lang, ctx.engine.revoke_fact, ctx.person_id, key, value)
             ok = result.get("status") == "revoked"
             st.session_state[FLASH] = ui("memory.forgotten" if ok else "memory.stale", ctx.lang)
             st.rerun()
@@ -39,7 +39,7 @@ def render(ctx: AppContext) -> None:
     flash = st.session_state.pop(FLASH, None)
     if flash:
         st.info(flash)
-    facts = ctx.engine.facts(ctx.person_id)
+    facts = guarded(ctx.lang, ctx.engine.facts, ctx.person_id)
     if not facts:
         st.write(ui("memory.empty", ctx.lang))
     for fact in facts:
@@ -59,7 +59,7 @@ def render(ctx: AppContext) -> None:
 
     st.subheader(ui("memory.history", ctx.lang))
     for key in get_args(FactKey):
-        history = ctx.engine.fact_history(ctx.person_id, key)
+        history = guarded(ctx.lang, ctx.engine.fact_history, ctx.person_id, key)
         if not history:
             continue
         with st.expander(key):

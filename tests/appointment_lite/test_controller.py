@@ -5,6 +5,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from appointment_lite.controller import AgentConfig, ChatSession, LiteEngine
 from appointment_lite.settings import LiteSettings
+from appointments.models import AppointmentError
 from appointments.tools import SearchAppointmentsArgs
 
 from .conftest import TravelStub
@@ -65,11 +66,11 @@ def test_booking_turn_is_approved_through_the_helpers(engine):
 
     # a new message while a confirmation is open is not sent to the graph
     blocked = s.send("And another thing", tone="formal", cfg=CFG, **who)
-    assert blocked.status == "pending"
+    assert blocked.status == "pending" and blocked.code == "blocked"
     humans = [m for m in s.messages(cfg=CFG, **who) if isinstance(m, HumanMessage)]
     assert len(humans) == 1
 
-    done = s.resume(True, cfg=CFG, **who)
+    done = s.resume(True, res.interrupt["interrupt_id"], cfg=CFG, **who)
     assert done.status == "ok" and s.pending(cfg=CFG, **who) is None
     rows = engine.bookings("P101")
     assert len(rows) == 1 and rows[0]["status"] == "booked" and rows[0]["practice"]
@@ -87,8 +88,9 @@ def test_rejection_books_nothing(engine):
         engine, [call("book_appointment", {"slot_id": slot}), answer("Not booked.")]
     )
     who = {"person_id": "P101", "session_id": "s1"}
-    assert s.send(f"Book {slot}", tone="formal", cfg=CFG, **who).status == "pending"
-    assert s.resume(False, cfg=CFG, **who).status == "ok"
+    res = s.send(f"Book {slot}", tone="formal", cfg=CFG, **who)
+    assert res.status == "pending"
+    assert s.resume(False, res.interrupt["interrupt_id"], cfg=CFG, **who).status == "ok"
     assert engine.bookings("P101") == []
 
 
@@ -115,11 +117,54 @@ def test_two_confirmations_in_one_turn_come_one_after_another(engine):
     who = {"person_id": "P101", "session_id": "s1"}
     first = s.send(f"Book {slot} and remember I have no car", tone="formal", cfg=CFG, **who)
     assert first.interrupt["kind"] == "booking"
-    second = s.resume(True, cfg=CFG, **who)
+    second = s.resume(True, first.interrupt["interrupt_id"], cfg=CFG, **who)
     assert second.status == "pending" and second.interrupt["kind"] == "fact"
-    assert s.resume(True, cfg=CFG, **who).status == "ok"
+    assert s.resume(True, second.interrupt["interrupt_id"], cfg=CFG, **who).status == "ok"
     assert len(engine.bookings("P101")) == 1
     assert [f["key"] for f in engine.facts("P101")] == ["has_car"]
+
+
+def test_repeated_answer_never_approves_the_next_confirmation(engine):
+    """A double click on "Yes" names the first interrupt: the second stays open."""
+    slot = first_slot(engine)
+    msg = AIMessage(
+        "",
+        tool_calls=[
+            {
+                "name": "book_appointment",
+                "args": {"slot_id": slot},
+                "id": "c1",
+                "type": "tool_call",
+            },
+            {
+                "name": "save_profile_fact",
+                "args": {"key": "has_car", "value": "false"},
+                "id": "c2",
+                "type": "tool_call",
+            },
+        ],
+    )
+    s, chat = session_with(engine, [msg, answer("Done.")])
+    who = {"person_id": "P101", "session_id": "s1"}
+    first = s.send(f"Book {slot}, I have no car", tone="formal", cfg=CFG, **who)
+    first_id = first.interrupt["interrupt_id"]
+    second = s.resume(True, first_id, cfg=CFG, **who)
+    assert second.interrupt["kind"] == "fact"
+    assert second.interrupt["interrupt_id"] != first_id
+
+    again = s.resume(True, first_id, cfg=CFG, **who)  # the queued second click
+    assert again.status == "stale"
+    open_ = s.pending(cfg=CFG, **who)
+    assert open_["kind"] == "fact" and open_["interrupt_id"] == second.interrupt["interrupt_id"]
+    assert engine.facts("P101") == []  # nothing executed for the unseen confirmation
+    assert engine.bookings("P101") == []  # tools run only after the last answer
+    assert len(chat.calls) == 1  # the graph did not run on
+
+    # the right id still works, and a later stale answer is a no-op too
+    assert s.resume(False, open_["interrupt_id"], cfg=CFG, **who).status == "ok"
+    assert s.resume(True, open_["interrupt_id"], cfg=CFG, **who).status == "stale"
+    assert engine.facts("P101") == []  # rejected, and the stale "Yes" changed nothing
+    assert len(engine.bookings("P101")) == 1  # the approved booking ran
 
 
 @pytest.mark.parametrize(
@@ -150,15 +195,17 @@ def test_cancel_and_revoke_from_the_pages(engine):
     slot = first_slot(engine)
     s, _ = session_with(engine, [call("book_appointment", {"slot_id": slot}), answer("ok")])
     who = {"person_id": "P101", "session_id": "s1"}
-    s.send(f"Book {slot}", tone="formal", cfg=CFG, **who)
-    s.resume(True, cfg=CFG, **who)
+    res = s.send(f"Book {slot}", tone="formal", cfg=CFG, **who)
+    s.resume(True, res.interrupt["interrupt_id"], cfg=CFG, **who)
     booking = engine.bookings("P101")[0]
 
     summary = engine.cancellation_summary("P101", booking["id"], "en")
     assert summary.startswith("Shall I cancel the appointment")
     assert engine.cancel("P101", booking["id"])["status"] == "cancelled"
     assert engine.bookings("P101")[0]["status"] == "cancelled"
-    assert engine.cancellation_summary("P102", booking["id"], "en") is None  # not the owner
+    with pytest.raises(AppointmentError) as err:  # not the owner: the real code
+        engine.cancellation_summary("P102", booking["id"], "en")
+    assert err.value.code == "not_owner"
 
     # P102 has preferred_time_of_day=morning in the seed
     fact = next(f for f in engine.facts("P102") if f["key"] == "preferred_time_of_day")

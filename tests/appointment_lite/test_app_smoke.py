@@ -160,3 +160,26 @@ def test_memory_revoke_through_dialog():
     assert not at.exception
     assert any(ui("memory.forgotten", "en") in i.value for i in at.info)
     assert not any(b.label == ui("memory.forget", "en") for b in at.button)
+
+
+def test_session_change_drops_queued_message_and_open_dialogs():
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at = nav(at, "help")
+    at.session_state["queued_message"] = "Book anything"
+    at.session_state["cancel_target"] = ("P101", "B-1")
+    at.session_state["revoke_target"] = ("P101", "has_car", "false")
+    next(sb for sb in at.sidebar.selectbox if sb.key == "person").select_index(2).run()
+    assert not at.exception
+    for key in ("queued_message", "cancel_target", "revoke_target"):
+        assert key not in at.session_state
+
+
+def test_page_shows_notice_instead_of_traceback(monkeypatch):
+    def broken(self, person_id):
+        raise TimeoutError
+
+    monkeypatch.setattr(controller.LiteEngine, "bookings", broken)
+    at = AppTest.from_file(APP, default_timeout=30).run()
+    at = nav(at, "bookings")
+    assert not at.exception
+    assert any(ui("chat.error", "en") in e.value for e in at.error)

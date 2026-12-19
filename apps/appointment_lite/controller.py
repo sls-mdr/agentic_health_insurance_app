@@ -196,18 +196,14 @@ class LiteEngine:
 
         return self.run(load())
 
-    def cancellation_summary(self, person_id: str, booking_id: str, lang: Lang) -> str | None:
-        """Fixed confirmation text, or None if the booking is not the person's."""
-
-        async def summary() -> str | None:
-            try:
-                return await self.runtime.service_factory().cancellation_summary(
-                    person_id, CancelAppointmentArgs(booking_id=booking_id), lang
-                )
-            except AppointmentError:
-                return None
-
-        return self.run(summary())
+    def cancellation_summary(self, person_id: str, booking_id: str, lang: Lang) -> str:
+        """Fixed confirmation text. Raises AppointmentError with the real code (e.g.
+        not_owner for someone else's or an unknown booking)."""
+        return self.run(
+            self.runtime.service_factory().cancellation_summary(
+                person_id, CancelAppointmentArgs(booking_id=booking_id), lang
+            )
+        )
 
     def cancel(self, person_id: str, booking_id: str) -> dict:
         async def cancel() -> dict:
@@ -252,9 +248,11 @@ class LiteEngine:
 @dataclass
 class TurnResult:
     """ok: answered; pending: a confirmation is open (interrupt holds it);
-    refused: the input guard stopped it (code); no_model: no API key."""
+    refused: the input guard stopped it (code); no_model: no API key;
+    stale: the answered confirmation is no longer the open one, nothing was done.
+    A new message refused because a confirmation is open: pending with code "blocked"."""
 
-    status: Literal["ok", "pending", "refused", "no_model"]
+    status: Literal["ok", "pending", "refused", "no_model", "stale"]
     code: str | None = None
     interrupt: dict | None = None
 
@@ -268,6 +266,7 @@ class ChatSession:
     _open_cost: dict[str, TurnCost] = field(default_factory=dict)  # thread -> cost so far
     _graphs: dict[AgentConfig, Any] = field(default_factory=dict)
     _guard: Callable[[str], str | None] = field(default_factory=make_input_guard)
+    _locks: dict[str, asyncio.Lock] = field(default_factory=dict)  # used on the engine loop
 
     def graph(self, cfg: AgentConfig):
         if cfg not in self._graphs:
@@ -290,7 +289,11 @@ class ChatSession:
         return list(self._state(person_id, session_id, cfg).values.get("messages", []))
 
     def pending(self, *, person_id: str, session_id: str, cfg: AgentConfig) -> dict | None:
-        """The open confirmation of the thread ({tool, args, kind, summary}) or None."""
+        """The open confirmation of the thread or None.
+
+        The dict is the interrupt payload ({tool, args, kind, summary}) plus
+        ``interrupt_id``: the answer must name it (see ``resume``).
+        """
         return _first_interrupt(self._state(person_id, session_id, cfg))
 
     def send(
@@ -308,24 +311,46 @@ class ChatSession:
             return TurnResult("refused", code=code)
         if not model_ready:
             return TurnResult("no_model")
-        open_ = self.pending(person_id=person_id, session_id=session_id, cfg=cfg)
-        if open_ is not None:
-            # a new message now would leave tool calls without an answer
-            return TurnResult("pending", interrupt=open_)
         payload = {"messages": [HumanMessage(text)], "person_id": person_id, "tone": tone}
-        return self._invoke(payload, person_id, session_id, cfg)
+        return self.engine.run(self._ainvoke(payload, person_id, session_id, cfg, expect=None))
 
     def resume(
-        self, approve: bool, *, person_id: str, session_id: str, cfg: AgentConfig
+        self,
+        approve: bool,
+        interrupt_id: str,
+        *,
+        person_id: str,
+        session_id: str,
+        cfg: AgentConfig,
     ) -> TurnResult:
-        if self.pending(person_id=person_id, session_id=session_id, cfg=cfg) is None:
-            return TurnResult("ok")  # already answered (double click, stale dialog)
-        return self._invoke(Command(resume={"approve": approve}), person_id, session_id, cfg)
+        """Answer exactly the confirmation ``interrupt_id``. If another one (or none) is
+        open now, nothing happens and the result is ``stale``: a second click on a
+        dialog never approves the next confirmation the person has not seen yet."""
+        resume = Command(resume={"approve": approve})
+        return self.engine.run(
+            self._ainvoke(resume, person_id, session_id, cfg, expect=interrupt_id)
+        )
 
-    def _invoke(self, payload: Any, person_id: str, session_id: str, cfg: AgentConfig):
-        before = {m.id for m in self.messages(person_id=person_id, session_id=session_id, cfg=cfg)}
+    async def _ainvoke(
+        self, payload: Any, person_id: str, session_id: str, cfg: AgentConfig, expect: str | None
+    ) -> TurnResult:
+        """Check and invoke in one step on the engine loop, one turn per thread at a time.
+
+        ``expect`` None: a new message, refused while a confirmation is open (a message now
+        would leave tool calls without an answer). Else: the id of the answered interrupt.
+        """
         tid = thread_id(person_id, session_id)
-        out = self.engine.run(self.graph(cfg).ainvoke(payload, self.config(person_id, session_id)))
+        graph = self.graph(cfg)
+        config = self.config(person_id, session_id)
+        async with self._locks.setdefault(tid, asyncio.Lock()):
+            state = await graph.aget_state(config)
+            open_ = _first_interrupt(state)
+            if expect is None and open_ is not None:
+                return TurnResult("pending", code="blocked", interrupt=open_)
+            if expect is not None and (open_ is None or open_["interrupt_id"] != expect):
+                return TurnResult("stale", interrupt=open_)
+            before = {m.id for m in state.values.get("messages", [])}
+            out = await graph.ainvoke(payload, config)
         for msg in out.get("messages", []):
             if isinstance(msg, AIMessage) and msg.id not in before:
                 acc = self._open_cost.get(tid, TurnCost()) + self.costs.add(msg)
@@ -336,14 +361,20 @@ class ChatSession:
                     self._open_cost.pop(tid, None)
         interrupts = out.get("__interrupt__") or ()
         if interrupts:
-            return TurnResult("pending", interrupt=interrupts[0].value)
+            return TurnResult("pending", interrupt=_payload(interrupts[0]))
         return TurnResult("ok")
+
+
+def _payload(it: Any) -> dict:
+    # Interrupt.id names the node run, which is the same for every sequential interrupt
+    # of one tool round; the tool call id tells those confirmations apart
+    return {**it.value, "interrupt_id": f"{it.id}:{it.value.get('call_id', '')}"}
 
 
 def _first_interrupt(state: Any) -> dict | None:
     for it in getattr(state, "interrupts", ()) or ():
-        return it.value
+        return _payload(it)
     for task in getattr(state, "tasks", ()) or ():
         for it in task.interrupts:
-            return it.value
+            return _payload(it)
     return None

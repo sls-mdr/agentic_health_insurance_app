@@ -12,7 +12,7 @@ from appointment_lite.controller import MODELS, AgentConfig, ChatSession, LiteEn
 from appointment_lite.feedback import FeedbackStore
 from appointment_lite.settings import LiteSettings, configure_lite_tracing
 from appointment_lite.ui_texts import UI_LANGS, ui
-from appointment_lite.views import AppContext, bookings, chat, developer, memory
+from appointment_lite.views import AppContext, bookings, chat, developer, guarded, memory
 from appointment_lite.views import help as help_page
 
 PAGES = {
@@ -67,7 +67,7 @@ def main() -> None:
         )
 
     lang = ss.get("ui_lang", "en")
-    persons = {p.id: p.display_name for p in engine.persons()}
+    persons = {p.id: p.display_name for p in guarded(lang, engine.persons)}
     with st.sidebar:
         person_id = st.selectbox(
             ui("side.person", lang),
@@ -97,6 +97,9 @@ def main() -> None:
     if ss.get("signature") != signature or "session_id" not in ss:
         ss["signature"] = signature
         _new_session()
+        # nothing from the old conversation may act in the new one
+        for key in (chat.QUEUED, memory.TARGET, bookings.TARGET):
+            ss.pop(key, None)
 
     ctx = AppContext(
         settings=settings,

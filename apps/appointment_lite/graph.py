@@ -391,6 +391,9 @@ def build_lite_graph(
                     "args": req["run_args"],
                     "kind": req["kind"],
                     "summary": req["summary"],
+                    # identifies this confirmation (Interrupt.id is shared by all
+                    # interrupts of one node run); the UI answers only the one it showed
+                    "call_id": req["call_id"],
                 }
             )
             if _approved(answer):

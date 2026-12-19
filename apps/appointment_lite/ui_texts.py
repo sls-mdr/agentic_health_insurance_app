@@ -50,6 +50,12 @@ _LABELS: dict[str, dict[str, str]] = {
         "en": "Something went wrong. Please try again.",
         "de": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
     },
+    "chat.resume_timeout": {
+        "en": "This is taking longer than expected. The action may still complete: please "
+        "check 'My appointments' in a moment.",
+        "de": "Das dauert länger als erwartet. Die Aktion kann noch ausgeführt werden: "
+        "Bitte prüfen Sie gleich 'Meine Termine'.",
+    },
     "guard.empty": {"en": "Please enter a message.", "de": "Bitte geben Sie eine Nachricht ein."},
     "guard.too_long": {
         "en": "Your message is too long (at most 2000 characters).",
@@ -82,6 +88,19 @@ _LABELS: dict[str, dict[str, str]] = {
     "tool.book_appointment": {"en": "Booking", "de": "Buchung"},
     "tool.cancel_appointment": {"en": "Cancellation", "de": "Stornierung"},
     "tool.save_profile_fact": {"en": "Profile fact", "de": "Profilfakt"},
+    "col.id": {"en": "ID", "de": "ID"},
+    "col.name": {"en": "Name", "de": "Name"},
+    "col.district": {"en": "District", "de": "Stadtteil"},
+    "col.languages": {"en": "Languages", "de": "Sprachen"},
+    "col.accessible": {"en": "Barrier-free", "de": "Barrierefrei"},
+    "col.known": {"en": "Visited before", "de": "Schon besucht"},
+    "col.km": {"en": "km", "de": "km"},
+    "col.practice": {"en": "Practice", "de": "Praxis"},
+    "col.when": {"en": "When", "de": "Wann"},
+    "col.mode": {"en": "Mode", "de": "Verkehrsmittel"},
+    "col.status": {"en": "Status", "de": "Status"},
+    "col.minutes": {"en": "Minutes", "de": "Minuten"},
+    "col.transfers": {"en": "Transfers", "de": "Umstiege"},
     # memory
     "memory.title": {"en": "What I remember", "de": "Was ich mir merke"},
     "memory.empty": {"en": "Nothing is stored.", "de": "Es ist nichts gespeichert."},
