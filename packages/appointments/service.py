@@ -69,6 +69,11 @@ def _parse_slot(slot_id: str) -> Slot:
     raise AppointmentError("slot_unknown")
 
 
+def _format_when(when: datetime, lang: Lang) -> str:
+    local = when.astimezone(TZ)
+    return f"{local:%d.%m.%Y, %H:%M} Uhr" if lang == "de" else f"{local:%a %d %b %Y, %H:%M}"
+
+
 def _horizon(now: datetime) -> datetime:
     """End of the bookable window: midnight at today + HORIZON_DAYS (Europe/Berlin)."""
     today = now.astimezone(TZ).date()
@@ -447,15 +452,34 @@ class AppointmentService:
         ok = {leg.mode: leg for leg in legs if leg.status == "ok"}
         mode = args.mode or next(iter(ok), None)
         leg = ok.get(mode) if mode else None
-        local = slot.start.astimezone(TZ)
-        when = f"{local:%d.%m.%Y, %H:%M} Uhr" if lang == "de" else f"{local:%a %d %b %Y, %H:%M}"
         return tt(
             "confirm.booking",
             lang,
             practice=practice.name,
-            when=when,
+            when=_format_when(slot.start, lang),
             start=tt(f"label.start.{start_kind}", lang) if start_kind else _DASH,
             mode=tt(f"label.mode.{mode}", lang) if mode else _DASH,
             duration=tt("label.minutes", lang, minutes=leg.duration_min) if leg else _DASH,
             shared=tt("label.shared_booking", lang),
         )
+
+    async def cancellation_summary(
+        self, person_id: str, args: CancelAppointmentArgs, lang: Lang
+    ) -> str:
+        """Fixed confirmation text; other people's or unknown bookings raise not_owner."""
+        booking = next(
+            (b for b in await self._store.bookings(person_id) if b.id == args.booking_id), None
+        )
+        if booking is None:
+            raise AppointmentError("not_owner")
+        practice = await self._store.practice(booking.practice_id)
+        return tt(
+            "confirm.cancellation",
+            lang,
+            practice=practice.name if practice else booking.practice_id,
+            when=_format_when(booking.start, lang),
+        )
+
+    async def start_locations(self, person_id: str) -> dict[StartKind, StartLocation]:
+        """The person's valid start locations (home before work); for confirmation texts."""
+        return await self._valid_starts(person_id)

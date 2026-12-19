@@ -417,3 +417,18 @@ async def test_booking_summary_without_travel(svc):
         duration="–",
         shared="Name und Versichertennummer (simuliert)",
     )
+
+
+async def test_cancellation_summary(svc):
+    booked = await svc.book("P101", BookAppointmentArgs(slot_id=_free_slot()), "idem-1")
+    args = CancelAppointmentArgs(booking_id=booked["booking_id"])
+    text = await svc.cancellation_summary("P101", args, "de")
+    assert text.startswith("Soll ich den Termin bei Hausarztpraxis am Isebekkanal am ")
+    assert text.endswith(" Uhr absagen?")
+    with pytest.raises(AppointmentError, match="not_owner"):
+        await svc.cancellation_summary("P102", args, "de")
+
+
+async def test_start_locations_are_the_valid_starts(svc):
+    assert list(await svc.start_locations("P101")) == ["home", "work"]
+    assert list(await svc.start_locations("P102")) == ["home"]

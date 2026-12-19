@@ -14,10 +14,12 @@ operation would need a data processing agreement or a self-hosted LangSmith.
 
 import os
 import re
+from typing import TYPE_CHECKING
 
 import structlog
 
-from app_settings import Settings
+if TYPE_CHECKING:
+    from app_settings import Settings
 
 logger = structlog.get_logger("observability.tracing")
 
@@ -36,43 +38,53 @@ def mask_pii(text: str) -> str:
     return text
 
 
-def configure_tracing(settings: Settings) -> bool:
+def configure_tracing(settings: "Settings") -> bool:
     """Turns LangSmith tracing on when it is enabled and a key is set; else off.
 
     Returns whether tracing is on. Never raises: tracing must not stop the API.
     """
+    key = settings.langsmith_api_key.get_secret_value() if settings.langsmith_api_key else ""
+    return configure_langsmith(
+        enabled=settings.langsmith_tracing, api_key=key,
+        endpoint=settings.langsmith_endpoint, agent_id=settings.langsmith_agent_id,
+        environment=settings.langsmith_agent_environment,
+        metadata={"app_profile": settings.app_profile})
+
+
+def configure_langsmith(*, enabled: bool, api_key: str, endpoint: str, agent_id: str,
+                        environment: str, metadata: dict) -> bool:
+    """Settings-free core of configure_tracing (also used by apps/appointment_lite).
+
+    Returns whether tracing is on. Never raises. Never sets LANGSMITH_PROJECT: with an
+    agent address beside a project the SDK traces nothing at all.
+    """
     import langsmith as ls
     from langsmith.anonymizer import create_anonymizer
 
-    key = settings.langsmith_api_key.get_secret_value() if settings.langsmith_api_key else ""
-    if not (settings.langsmith_tracing and key):
+    if not (enabled and api_key):
         os.environ["LANGSMITH_TRACING"] = "false"
         ls.configure(enabled=False)
-        if settings.langsmith_tracing:
+        if enabled:
             logger.warning("langsmith.disabled", reason="LANGSMITH_API_KEY is empty")
         return False
     if os.environ.pop("LANGSMITH_PROJECT", None):
-        # with an agent address beside a project the SDK traces nothing at all
         logger.warning("langsmith.project_ignored", reason="agent address is used instead")
     try:
-        address = ls.agent_address(settings.langsmith_agent_id,
-                                   settings.langsmith_agent_environment)
+        address = ls.agent_address(agent_id, environment)
         os.environ.update({
             "LANGSMITH_TRACING": "true",
-            "LANGSMITH_ENDPOINT": settings.langsmith_endpoint,
-            "LANGSMITH_API_KEY": key,
-            "LANGSMITH_AGENT_ID": settings.langsmith_agent_id,
-            "LANGSMITH_AGENT_ENVIRONMENT": settings.langsmith_agent_environment,
+            "LANGSMITH_ENDPOINT": endpoint,
+            "LANGSMITH_API_KEY": api_key,
+            "LANGSMITH_AGENT_ID": agent_id,
+            "LANGSMITH_AGENT_ENVIRONMENT": environment,
         })
-        client = ls.Client(api_url=settings.langsmith_endpoint, api_key=key,
+        client = ls.Client(api_url=endpoint, api_key=api_key,
                            anonymizer=create_anonymizer(lambda text, _path: mask_pii(text)))
-        ls.configure(client=client, enabled=True, address=address,
-                     metadata={"app_profile": settings.app_profile})
+        ls.configure(client=client, enabled=True, address=address, metadata=dict(metadata))
     except Exception as exc:  # noqa: BLE001 - tracing is optional, the chat is not
         os.environ["LANGSMITH_TRACING"] = "false"
         logger.warning("langsmith.disabled", reason=str(exc))
         return False
-    logger.info("langsmith.enabled", agent_id=settings.langsmith_agent_id,
-                environment=settings.langsmith_agent_environment,
-                endpoint=settings.langsmith_endpoint)
+    logger.info("langsmith.enabled", agent_id=agent_id, environment=environment,
+                endpoint=endpoint)
     return True
