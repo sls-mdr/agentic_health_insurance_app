@@ -211,3 +211,16 @@ def test_confirmation_run_shows_status_once(monkeypatch):
     at.chat_input[0].set_value("Bitte ausführen").run()
     next(b for b in at.button if b.label == "Bestätigen").click().run()
     assert not at.exception and block_keys(at.main).count("tech-status") == 1
+
+
+def test_tech_toggle_hides_tech_boxes(monkeypatch):
+    monkeypatch.setattr("streamlit_ui.app.get_client", lambda: FakeApiClient(answer="Antwort"))
+    at = AppTest.from_file(APP).run()
+    toggle = next(t for t in at.sidebar.toggle if t.label == "Technik anzeigen")
+    assert toggle.value is True
+    toggle.set_value(False).run()
+    assert not at.exception
+    at.chat_input[0].set_value("Welche Behandlungen hatte ich 2025?").run()
+    assert not at.exception
+    # history survives the toggle and the answer is still shown
+    assert any("Antwort" in m.markdown[0].value for m in at.chat_message if m.markdown)

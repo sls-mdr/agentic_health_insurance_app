@@ -5,6 +5,7 @@ description = "Agentic health insurance app (fictional data)"
 requires-python = "==3.13.*"
 dependencies = [
     "aiokafka==0.15.0",
+    "aiosqlite==0.22.1",
     "alembic==1.20.1",
     "chromadb-client==1.5.9",
     "faker==40.44.0",
@@ -15,6 +16,7 @@ dependencies = [
     "langchain-openai==1.7.3",
     "langgraph==1.2.18",
     "langgraph-checkpoint-postgres==3.2.0",
+    "langgraph-checkpoint-sqlite==3.2.0",
     "langsmith==0.14.16",
     "psycopg[binary]==3.3.6",
     "pydantic==2.14.2",
@@ -42,6 +44,7 @@ packages = [
   "packages/security", "packages/rag", "packages/agent_graphs",
   "packages/observability", "apps/orchestrator_api", "apps/streamlit_ui",
   "apps/service_worker", "apps/service_cockpit", "apps/outbox_worker",
+  "packages/appointments", "apps/appointment_lite",
 ]
 
 [tool.ruff]
@@ -59,7 +62,7 @@ known-first-party = [
   "app_settings", "domain", "event_contracts", "model_gateway", "tool_contracts",
   "data_access", "security", "rag", "agent_graphs", "observability",
   "orchestrator_api", "streamlit_ui", "service_worker", "service_cockpit",
-  "outbox_worker",
+  "outbox_worker", "appointments", "appointment_lite",
 ]
 
 [tool.pytest.ini_options]
@@ -67,13 +70,14 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
 markers = [
-  "unit", "graph", "contract", "integration", "e2e", "eval",
+  "unit", "graph", "contract", "integration", "e2e", "eval", "appointment_eval",
 ]
-addopts = "-m 'unit or graph or contract'"
+# deepeval ships a pytest plugin (telemetry, test-run files): not loaded for our suite
+addopts = "-m 'unit or graph or contract' -p no:deepeval"
 
 [dependency-groups]
 dev = [
-    "aiosqlite==0.22.1",
+    "deepeval==4.3.7",
     "pytest==9.2.0",
     "pytest-asyncio==1.4.1",
     "ruff==0.17.3",

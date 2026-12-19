@@ -19,6 +19,9 @@ SAFE_FIELDS: frozenset[str] = frozenset({
     "top_score", "filled", "steps", "sources", "reasons", "corrected_fields",
     "prompt_tokens", "completion_tokens", "cost_usd", "duration_ms", "confidence",
     "rewritten", "is_notice",
+    # appointments (Story 3): IDs and fixed codes only
+    "booking_id", "practice_id", "slot_id", "step", "specialty", "slot_count", "key",
+    "action", "fact_id",
 })
 
 TEMPLATES: dict[str, str] = {
@@ -34,6 +37,7 @@ TEMPLATES: dict[str, str] = {
     "intent.notice_objection.detected": "Anliegen erkannt: Bescheid und Widerspruch",
     "intent.care_guidance.detected": "Anliegen erkannt: Pflegeberatung",
     "intent.master_data_change.detected": "Anliegen erkannt: Stammdaten ändern",
+    "intent.appointment.detected": "Anliegen erkannt: Terminbuchung",
     "intent.later_phase.detected": "Anliegen erkannt: noch nicht verfügbar",
     "intent.unclear.detected": "Anliegen unklar",
     "model.usage.recorded": "Modellaufruf: {purpose} mit {model} ({prompt_tokens} + "
@@ -60,6 +64,9 @@ TEMPLATES: dict[str, str] = {
     "tool.execution.replayed": "Wiederholung erkannt: {tool_name} – nichts doppelt ausgeführt",
     "master_data.current.loaded": "Aktuelle Stammdaten geladen",
     "master_data.validation.completed": "Stammdaten geprüft: {field} ({status})",
+    "profile.context.loaded": "Profil für die Terminsuche geladen",
+    "appointment.search.requested": "Terminsuche gestartet ({step})",
+    "appointment.search.completed": "Terminsuche fertig ({step}, freie Termine: {slot_count})",
     # domain-events
     "notice.data.confirmed": "Bescheid-Angaben von der Person bestätigt",
     "objection.draft.created": "Widerspruchsentwurf erstellt (noch nicht gespeichert)",
@@ -69,6 +76,9 @@ TEMPLATES: dict[str, str] = {
                           "{preferred_time}",
     "master_data.change.requested": "Stammdatenänderung beauftragt: {field}",
     "master_data.changed": "Stammdaten geändert: {field} · Vorgang {change_id}",
+    "appointment.booked": "Termin gebucht: {booking_id} · Praxis {practice_id}",
+    "appointment.cancelled": "Termin storniert: {booking_id} · Praxis {practice_id}",
+    "profile.fact.saved": "Profilfakt {action}: {key}",
     # security-events
     "input.validation.failed": "Eingabe abgelehnt ({code})",
     "security.crisis.detected": "Krisenhinweis erkannt ({source})",

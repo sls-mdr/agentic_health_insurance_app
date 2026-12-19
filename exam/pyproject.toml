@@ -1,0 +1,55 @@
+[project]
+name = "appointments-hamburg"
+version = "0.1.0"
+description = "Agent that finds and books (simulated) doctor's appointments in Hamburg with real travel times (fictional data)"
+readme = "README.md"
+requires-python = "==3.13.*"
+dependencies = [
+    "aiosqlite==0.22.1",
+    "httpx==0.28.1",
+    "langchain-core==1.7.3",
+    "langchain-openai==1.7.3",
+    "langgraph==1.2.18",
+    "langgraph-checkpoint-sqlite==3.2.0",
+    "langsmith==0.14.16",
+    "pydantic==2.14.2",
+    "pydantic-settings==2.16.2",
+    "sqlalchemy[asyncio]==2.1.6",
+    "streamlit==1.66.1",
+    "structlog==26.1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["packages/appointments", "packages/observability", "apps/appointment_lite"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["appointments", "appointment_lite", "observability"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["packages", "apps", "."]
+markers = ["unit", "graph", "contract", "e2e", "appointment_eval"]
+# e2e needs the network, appointment_eval a real model (OPENROUTER_API_KEY, costs money)
+# deepeval ships a pytest plugin (telemetry, test-run files): not loaded for our suite
+addopts = "-m 'not e2e and not appointment_eval' -p no:deepeval"
+
+[dependency-groups]
+dev = [
+    # ToolCorrectnessMetric in scripts/eval_appointments.py (no LLM judge, telemetry off)
+    "deepeval==4.3.7",
+    "pytest==9.2.0",
+    "pytest-asyncio==1.4.1",
+    "ruff==0.17.3",
+]

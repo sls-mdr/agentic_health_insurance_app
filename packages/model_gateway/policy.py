@@ -2,6 +2,7 @@
 
 from pydantic import BaseModel
 
+from appointments.tools import TOOL_BY_NAME
 from domain import UseCase
 from model_gateway.roles import ModelRole
 
@@ -42,11 +43,12 @@ POLICIES: dict[UseCase, UseCasePolicy] = {
         roles={"care_collect": CS, "rag_contextualize": CS, "rag_translate": CS,
                "rag_grade": CS, "rag_answer": CR, "answer": P},
         allowed_tools=frozenset({"search_verified_health_information", "find_contact_point",
-                                 "request_callback"}),
+                                 "request_callback", "save_profile_fact"}),
         cloud_fields=frozenset({"care_role", "relation", "support_need", "living_situation",
                                 "existing_benefits", "acute_burden", "desired_counseling",
                                 "has_care_level", "region"}),
-        confirmation_tools=frozenset({"request_callback"}), max_runtime_s=120,
+        confirmation_tools=frozenset({"request_callback", "save_profile_fact"}),
+        max_runtime_s=120,
     ),
     UseCase.MASTER_DATA_CHANGE: UseCasePolicy(
         use_case=UseCase.MASTER_DATA_CHANGE,
@@ -55,6 +57,17 @@ POLICIES: dict[UseCase, UseCasePolicy] = {
                                  "update_master_data"}),
         cloud_fields=frozenset(),
         confirmation_tools=frozenset({"update_master_data"}), max_runtime_s=60,
+    ),
+    UseCase.APPOINTMENT_BOOKING: UseCasePolicy(
+        use_case=UseCase.APPOINTMENT_BOOKING,
+        roles={"answer": P, "extract": P},
+        allowed_tools=frozenset(TOOL_BY_NAME),
+        cloud_fields=frozenset(),
+        # external_transfer is gated here (not via has_side_effect): no routing call
+        # leaves the system before the person agreed
+        confirmation_tools=frozenset({"calculate_travel_options", "book_appointment",
+                                      "cancel_appointment", "save_profile_fact"}),
+        max_runtime_s=120,
     ),
 }
 

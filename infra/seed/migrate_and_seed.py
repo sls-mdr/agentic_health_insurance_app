@@ -13,6 +13,7 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver  # noqa: E402
 from pydantic_settings import BaseSettings, SettingsConfigDict  # noqa: E402
 from sqlalchemy import func, select  # noqa: E402
 
+from appointments.seed_hamburg import seed_appointments  # noqa: E402
 from data_access import make_engine, make_session_factory  # noqa: E402
 from data_access.models import InsuredPerson  # noqa: E402
 from infra.seed.create_topics import create_topics  # noqa: E402
@@ -44,6 +45,7 @@ async def seed_if_empty(database_url: str) -> bool:
             if count:
                 return False
             await load_dataset(session, build_dataset())
+            await seed_appointments(session, person_rows=False)
             await session.commit()
             return True
     finally:

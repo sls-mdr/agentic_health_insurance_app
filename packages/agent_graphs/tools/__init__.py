@@ -1,3 +1,4 @@
+from agent_graphs.tools.appointments import APPOINTMENT_IMPLS
 from agent_graphs.tools.benefits import get_benefit_history_impl
 from agent_graphs.tools.care import find_contact_point_impl, request_callback_impl
 from agent_graphs.tools.knowledge import search_health_info_impl
@@ -13,6 +14,7 @@ from agent_graphs.tools.notice import (
     search_legal_knowledge_impl,
 )
 from tool_contracts import ToolRegistry
+from tool_contracts.appointments import APPOINTMENT_SPECS
 from tool_contracts.benefits import BENEFIT_HISTORY_SPEC
 from tool_contracts.care import FIND_CONTACT_POINT_SPEC, REQUEST_CALLBACK_SPEC
 from tool_contracts.knowledge import SEARCH_HEALTH_INFO_SPEC
@@ -39,4 +41,6 @@ def build_tool_registry() -> ToolRegistry:
     registry.register(GET_INSURED_PROFILE_SPEC, get_insured_profile_impl)
     registry.register(VALIDATE_MASTER_DATA_SPEC, validate_master_data_change_impl)
     registry.register(UPDATE_MASTER_DATA_SPEC, update_master_data_impl)
+    for name, spec in APPOINTMENT_SPECS.items():
+        registry.register(spec, APPOINTMENT_IMPLS[name])
     return registry
