@@ -3,8 +3,8 @@
 # Each entry: `from` is a path or glob relative to the main repo root; the matched files keep
 # their path relative to the glob's fixed prefix (the part before the first wildcard, or the
 # parent directory for a single file) and land under `to` in the exam repo.
-# `required: false` marks sources that may not exist yet (Task 15 outputs); a missing one is
-# only a warning, unless the export runs with --strict. __pycache__ and *.pyc are never copied.
+# `required: false` marks sources that may not exist yet; a missing one is only a warning,
+# unless the export runs with --strict. __pycache__ and *.pyc are never copied.
 copy:
   # shared package (framework-free domain logic) and the settings-free tracing module
   - {from: "packages/appointments/**", to: "packages/appointments"}
@@ -19,14 +19,16 @@ copy:
   - {from: "tests/contract/test_travel_parsers.py", to: "tests/contract"}
   - {from: "tests/appointment_lite/**", to: "tests/appointment_lite"}
   - {from: "tests/fixtures/travel/**", to: "tests/fixtures/travel"}
-  - {from: "tests/appointment_eval/**", to: "tests/appointment_eval", required: false}
+  - {from: "tests/appointment_eval/**", to: "tests/appointment_eval"}
+  # offline scoring tests of the evaluation (no network, no key)
+  - {from: "tests/unit/test_eval_appointments_scoring.py", to: "tests/unit"}
   # scripts
   - {from: "scripts/travel_smoke.py", to: "scripts"}
-  - {from: "scripts/eval_appointments.py", to: "scripts", required: false}
-  - {from: "scripts/llm_critique.py", to: "scripts", required: false}
+  - {from: "scripts/eval_appointments.py", to: "scripts"}
+  - {from: "scripts/llm_critique.py", to: "scripts"}
   # reports
-  - {from: "docs/evaluation_report.md", to: "docs", required: false}
-  - {from: "docs/llm_critique.md", to: "docs", required: false}
+  - {from: "docs/evaluation_report.md", to: "docs"}
+  - {from: "docs/llm_critique.md", to: "docs"}
   # exam repo templates, into the root
   - {from: "exam/README.md", to: "."}
   - {from: "exam/pyproject.toml", to: "."}

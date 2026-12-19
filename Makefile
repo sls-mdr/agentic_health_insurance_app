@@ -4,7 +4,8 @@ COMPOSE = $(COMPOSE_BASE) --profile kafka
 
 .PHONY: up up-light down logs test test-int e2e lint reset-demo demo-check worker-stop worker-start \
 	kafka-pause kafka-resume kafka-lag kafka-replay db-demo \
-	knowledge-check knowledge-update knowledge-ingest travel-smoke
+	knowledge-check knowledge-update knowledge-ingest travel-smoke \
+	appointment-eval llm-critique
 
 up:
 	$(COMPOSE) up -d --build --wait
@@ -66,3 +67,10 @@ knowledge-ingest:
 # one request per mode against the public Transitous and OSRM services
 travel-smoke:
 	uv run python scripts/travel_smoke.py
+# tool-call evaluation DE/EN of the appointment agent against a real model (OpenRouter, a few
+# cents); writes docs/evaluation_report.md, exit code 1 if confirmation_respected < 1.0
+appointment-eval:
+	uv run python scripts/eval_appointments.py --model openai/gpt-4.1-mini --out docs/evaluation_report.md
+# critique of the appointment app by a model of another family; writes docs/llm_critique.md
+llm-critique:
+	uv run python scripts/llm_critique.py --model google/gemini-3.5-flash

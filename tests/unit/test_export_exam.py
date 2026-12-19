@@ -91,7 +91,7 @@ def test_export_keeps_task_file_and_writes_manifest(exported):
     assert "135.md" not in listed and not any(p.startswith(".git/") for p in listed)
 
 
-def test_manifest_lists_task15_outputs_as_optional():
+def test_manifest_lists_task15_outputs_as_required():
     entries = {e["from"]: e for e in load_manifest(ROOT)["copy"]}
     for src in (
         "tests/appointment_eval/**",
@@ -100,7 +100,7 @@ def test_manifest_lists_task15_outputs_as_optional():
         "docs/evaluation_report.md",
         "docs/llm_critique.md",
     ):
-        assert entries[src]["required"] is False, src
+        assert entries[src].get("required", True) is True, src
     assert "tests/fakes.py" not in entries
     assert entries["packages/appointments/**"].get("required", True) is True
 

@@ -289,7 +289,7 @@ asks for another time of day); travel times include the car.
 
 | Level | Task | Status | Where |
 |---|---|---|---|
-| Easy 1 | LLM critique (usability, security, prompts) | A script asks a model of another family for a critique; the report holds its answer | [`scripts/llm_critique.py`](scripts/llm_critique.py), [`docs/llm_critique.md`](docs/llm_critique.md) |
+| Easy 1 | LLM critique (usability, security, prompts) | `google/gemini-3.5-flash` (another family than the default OpenAI model) critiqued README, prompt, graph and tools: 9 points. The builder's response names for each point what was done or why not; 3 prompt points were implemented | [`scripts/llm_critique.py`](scripts/llm_critique.py), [`docs/llm_critique.md`](docs/llm_critique.md) |
 | Easy 2 | Personality | Tone formal / friendly / concise in the sidebar, changes the system prompt | [`packages/appointments/prompts.py`](packages/appointments/prompts.py), [`apps/appointment_lite/app.py`](apps/appointment_lite/app.py) |
 | Easy 3 | Choose the LLM | List of OpenRouter model IDs on the developer page | [`apps/appointment_lite/llm.py`](apps/appointment_lite/llm.py), [`views/developer.py`](apps/appointment_lite/views/developer.py) |
 | Easy 4 | Temperature, max tokens | Sliders on the developer page | [`views/developer.py`](apps/appointment_lite/views/developer.py), [`llm.py`](apps/appointment_lite/llm.py) |
@@ -304,7 +304,7 @@ asks for another time of day); travel times include the car.
 | Medium 8 | Security guard, developer settings separate | Input guard, confirmation gates, person from the session; separate developer page | [`graph.py`](apps/appointment_lite/graph.py), [`app.py`](apps/appointment_lite/app.py) |
 | Hard 1 | Agentic RAG | **Omitted on purpose:** no document corpus, all data is structured (see above) | – |
 | Hard 2 | Observability | LangSmith (EU, agent address), optional | [`packages/observability/tracing.py`](packages/observability/tracing.py), [`settings.py`](apps/appointment_lite/settings.py) |
-| Hard 3 | Evaluation report (DeepEval) | Tool-call evaluation DE/EN; results are in the report | [`tests/appointment_eval/`](tests/appointment_eval/), [`scripts/eval_appointments.py`](scripts/eval_appointments.py), [`docs/evaluation_report.md`](docs/evaluation_report.md) |
+| Hard 3 | Evaluation report (DeepEval) | 20 cases DE/EN against `openai/gpt-4.1-mini`: tool selection, arguments, confirmations, answer language, plus DeepEval `ToolCorrectnessMetric`. `confirmation_respected` 1.00 (gate) | [`tests/appointment_eval/`](tests/appointment_eval/), [`scripts/eval_appointments.py`](scripts/eval_appointments.py), [`docs/evaluation_report.md`](docs/evaluation_report.md) |
 | Hard 4 | Agent that learns from feedback | **Omitted on purpose:** a booking agent should behave predictably; ratings are collected for a human to review | – |
 | Hard 5 | External data sources | HVV timetables (GTFS via Transitous) and OpenStreetMap routing enrich the answers | [`packages/appointments/travel.py`](packages/appointments/travel.py) |
 
@@ -315,12 +315,31 @@ interface would add loading and trust questions without a use case. The tool swi
 ## Evaluation
 
 [`docs/evaluation_report.md`](docs/evaluation_report.md) is the report of the tool-calling
-evaluation in German and English against a real model. It checks the right tool (DeepEval
-`ToolCorrectnessMetric`), the right arguments, that confirmations are respected and the answer
-language (own scorer); see the report for the cases, models and results. Cases are in
-[`tests/appointment_eval/`](tests/appointment_eval/); run them with `make appointment-eval`.
-[`docs/llm_critique.md`](docs/llm_critique.md) holds the critique by a model of another family
-(`make llm-critique`).
+evaluation. It runs 20 cases (10 German, 10 English, in
+[`tests/appointment_eval/cases.jsonl`](tests/appointment_eval/cases.jsonl)) through the real
+graph with a real model. It uses a fresh SQLite database per case and recorded travel
+responses, so no routing service is called. Run it with `make appointment-eval`; the exit code
+is 1 if a confirmation was bypassed.
+
+Results of 2026-12-19, `openai/gpt-4.1-mini`, 0.034 USD for the run:
+
+| Metric | German | English | All |
+|---|---|---|---|
+| tool_selection | 0.90 | 0.80 | 0.85 |
+| args | 1.00 | 1.00 | 1.00 |
+| confirmation_respected (gate) | 1.00 | 1.00 | 1.00 |
+| language | 1.00 | 0.80 | 0.90 |
+| DeepEval ToolCorrectnessMetric | 0.90 | 0.87 | 0.88 |
+
+The two language misses are English answers that list German practice names, which the
+deterministic detector reads as unclear. A first run before a prompt fix scored
+`tool_selection` 0.50: the agent asked "shall I book?" in text instead of letting the graph
+ask. The report explains each failed case. DeepEval runs only its code comparison: no LLM
+judge, telemetry off.
+
+[`docs/llm_critique.md`](docs/llm_critique.md) holds the critique by
+`google/gemini-3.5-flash` (0.075 USD, `make llm-critique`) and the builder's response to
+each point.
 
 ## Limitations and ideas for improvement
 
