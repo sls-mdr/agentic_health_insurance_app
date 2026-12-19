@@ -10,6 +10,7 @@
 | README of the exam repo (English, organised by the task requirements) | [`../../exam/README.md`](../../exam/README.md) |
 | Review preparation: talking points per evaluation criterion, likely questions | [`review_prep.md`](review_prep.md) |
 | Live demo for the review (15 min, English) | [`demo_exam.md`](demo_exam.md) |
+| Reading a LangSmith trace: two real traces, annotated (one found a bug) | [`langsmith_trace.md`](langsmith_trace.md) |
 | Evaluation report (DeepEval + own scorer) | [`../evaluation_report.md`](../evaluation_report.md) |
 | LLM critique and our response | [`../llm_critique.md`](../llm_critique.md) |
 | Demo in the full app (German, P101–P103) | [`../demo_script.md`](../demo_script.md#appendix-appointment-booking--p101p102p103) |
