@@ -37,7 +37,7 @@ def mask_pii(text: str) -> str:
 
 
 class _TracingSettings(Protocol):
-    """The settings fields configure_tracing reads (app_settings.Settings has them)."""
+    """The settings fields configure_tracing reads (the main repo's Settings has them)."""
 
     langsmith_tracing: bool
     langsmith_api_key: SecretStr | None
