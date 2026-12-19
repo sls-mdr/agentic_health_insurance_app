@@ -5,18 +5,26 @@ import re
 from datetime import date
 
 import pytest
-from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from sqlalchemy import func, select
 
 from agent_graphs.nodes.route_intent import RouteDecision
+from agent_graphs.prompts import with_rules
+from agent_graphs.subgraphs.appointment_booking import (
+    COMPLETED_INSTRUCTION,
+    MAX_RECORD_SLOTS,
+    data_message,
+    update_record,
+)
 from agent_graphs.tool_agent import tool_context
 from appointments.models import TravelLeg
+from appointments.prompts import system_prompt
 from appointments.slots import generate_slots
 from appointments.tables import appointment_booking
 from appointments.texts import tt
 from domain import Intent
 from domain.texts import t
-from model_gateway import ModelRole
+from model_gateway import GatewayError, ModelRole
 
 pytestmark = pytest.mark.graph
 
@@ -125,8 +133,14 @@ async def test_travel_needs_consent_once_per_start(appt):
     assert appt.travel.calls > 0 and "17 min" in out["answer"]
     assert out["appointment"]["travel_consent"]["home"] is True
     assert any(r["tool_name"] == "calculate_travel_options" for r in out["tool_results"])
-    sent = [m for m in appt.private_calls()[-1] if isinstance(m, SystemMessage)]
-    assert any("calculate_travel_options" in str(m.content) for m in sent)
+    last_input = appt.private_calls()[-1]
+    data = [m for m in last_input if isinstance(m, HumanMessage)
+            and str(m.content).startswith("<facts>")]
+    assert data and '"confirmed_action"' in str(data[-1].content)
+    assert "calculate_travel_options" in str(data[-1].content)
+    assert not any('"confirmed_action":' in str(m.content) for m in last_input
+                   if isinstance(m, SystemMessage))
+    assert COMPLETED_INSTRUCTION in str(last_input[0].content)
 
     calls_before = appt.travel.calls
     out = await appt.run("Und noch einmal bitte", travel_call,
@@ -279,10 +293,93 @@ async def test_predicate_never_skips_side_effect_tools(agent_env):
     assert outcome.pending is not None and outcome.pending.tool_name == "book_appointment"
 
 
-def test_tool_results_message_is_json():
-    from agent_graphs.subgraphs.appointment_booking import tool_results_message
+def test_data_message_is_delimited_json():
+    msg = data_message({"slots": [{"slot_id": "S1"}]}, {"tool": "x", "result": {"a": 1}})
+    assert isinstance(msg, HumanMessage)
+    content = str(msg.content)
+    assert content.startswith("<facts>\n") and content.endswith("\n</facts>")
+    payload = json.loads(content.removeprefix("<facts>\n").removesuffix("\n</facts>"))
+    assert payload["earlier_results"]["slots"][0]["slot_id"] == "S1"
+    assert payload["confirmed_action"]["tool"] == "x"
+    assert data_message({}) is None
 
-    msg = tool_results_message([{"tool_name": "x", "facts": {"a": 1}}])
-    assert isinstance(msg, SystemMessage)
-    payload = str(msg.content).split("\n", 1)[1]
-    assert json.loads(payload)[0]["tool_name"] == "x"
+
+def test_record_is_compact():
+    results = [{"tool_name": "search_appointments", "status": "success", "facts": {"slots": [
+        {"slot_id": f"S{i}", "practice_id": "P", "start": "x"} for i in range(40)]}}]
+    rec = update_record({}, results)
+    assert len(rec["slots"]) == MAX_RECORD_SLOTS
+    booked = {"tool_name": "book_appointment", "status": "success", "facts": {
+        "booking_id": "B1", "practice_id": "P", "practice": "Praxis", "when": "w",
+        "status": "booked"}}
+    cancelled = {**booked, "tool_name": "cancel_appointment",
+                 "facts": {**booked["facts"], "status": "cancelled"}}
+    rec = update_record(rec, [booked, cancelled])
+    assert rec["bookings"] == [{**booked["facts"], "status": "cancelled"}]
+
+
+def test_prompt_has_security_rules():
+    from agent_graphs.prompts import UNTRUSTED_DATA_RULES
+
+    assert UNTRUSTED_DATA_RULES in with_rules(system_prompt("de"))
+
+
+async def test_second_turn_books_with_id_from_stored_record(appt):
+    out = await appt.run("Welche Termine hat PR-GP-01?",
+                         call("search_appointments", {"practice_ids": ["PR-GP-01"]}),
+                         AIMessage("Es gibt Termine am Montag, zum Beispiel um 9 Uhr."))
+    slot_id = out["appointment"]["record"]["slots"][0]["slot_id"]
+    assert slot_id not in out["answer"]  # only the record keeps the id
+
+    out = await appt.run("Den ersten bitte", call("book_appointment", {"slot_id": slot_id}))
+    sent = appt.private_calls()[-1]
+    facts = [m for m in sent if isinstance(m, HumanMessage)
+             and str(m.content).startswith("<facts>")]
+    assert facts and slot_id in str(facts[-1].content)
+    assert out["pending"]["tool_name"] == "book_appointment"
+    assert out["pending"]["args"]["slot_id"] == slot_id
+
+    out = await appt.resume(out, "approve", AIMessage("Gern."))
+    booking = out["appointment"]["record"]["bookings"][-1]
+    out = await appt.run("Bitte wieder absagen",
+                         call("cancel_appointment", {"booking_id": booking["booking_id"]}))
+    assert booking["booking_id"] in str([m.content for m in appt.private_calls()[-1]])
+    assert out["pending"]["data"]["confirmation"] == "cancellation"
+
+
+async def test_four_tool_rounds_fit_in_one_turn(appt):
+    out = await appt.run(
+        "Ich brauche einen Termin beim Hausarzt",
+        call("get_profile_context", {}, "a"),
+        call("search_practices", {"specialty": "Allgemeinmedizin"}, "b"),
+        call("search_appointments", {"practice_ids": ["PR-GP-01"]}, "c"),
+        call("book_appointment", {"slot_id": SLOT}, "d"))
+    assert out["pending"]["tool_name"] == "book_appointment"
+
+
+async def test_model_failure_after_confirmed_booking_keeps_outcome(appt):
+    out = await appt.run("Bitte buchen", call("book_appointment", {"slot_id": SLOT}))
+    out = await appt.resume(out, "approve", GatewayError("unavailable"))
+    assert await appt.bookings() == 1
+    assert "ist gebucht" in out["answer"]
+    assert t("errors.model_unavailable") in out["answer"]
+    assert any(r["tool_name"] == "book_appointment" for r in out["tool_results"])
+
+
+async def test_model_failure_after_transfer_keeps_consent(appt):
+    out = await appt.run("Wie lange brauche ich?", call(
+        "calculate_travel_options", {"start": "home", "practice_ids": PRACTICES}))
+    out = await appt.resume(out, "approve", GatewayError("unavailable"))
+    assert out["appointment"]["travel_consent"]["home"] is True
+    assert out["answer"] == t("errors.model_unavailable")
+    assert out["appointment"]["record"]["travel"]["start"] == "home"
+
+
+async def test_new_confirmation_after_saved_fact_keeps_outcome(appt):
+    out = await appt.run("Ich habe kein Auto mehr, bitte buchen", call(
+        "save_profile_fact", {"key": "has_car", "value": "false"}))
+    out = await appt.resume(out, "approve", call("book_appointment", {"slot_id": SLOT}))
+    saved = tt("done.fact_saved", "de", fact=tt("fact.has_car.false", "de"))
+    assert out["pending"]["tool_name"] == "book_appointment"
+    assert out["answer"].startswith(saved)
+    assert t("confirm.question") in out["answer"]

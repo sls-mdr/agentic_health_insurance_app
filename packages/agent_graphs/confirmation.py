@@ -23,8 +23,10 @@ async def prepare_confirmation(state: MainState, runtime: Runtime[TurnContext]) 
         confirmation_reference=pending.confirmation_id, tool_name=pending.tool_name)
     pending.requested_event_id = event.event_id
     lang = pending.data.get("lang") or "de"  # set by flows that answer in English too
+    question = f"{t('confirm.question', locale=lang)} {pending.summary}"
+    preface = pending.data.get("preface")  # e.g. the outcome of the previous confirmation
     return {"pending": pending.model_dump(),
-            "answer": f"{t('confirm.question', locale=lang)} {pending.summary}"}
+            "answer": f"{preface}\n\n{question}" if preface else question}
 
 
 async def await_confirmation(state: MainState) -> dict:
