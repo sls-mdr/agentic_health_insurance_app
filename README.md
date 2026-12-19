@@ -42,7 +42,7 @@ checkpointer, ChromaDB, PostgreSQL, Kafka and Kafbat UI.
 | Input validation | ✅ | [`packages/security/input_validation.py`](packages/security/input_validation.py) |
 | Streamlit UI | ✅ | [`apps/streamlit_ui/`](apps/streamlit_ui/) |
 | Show context and sources | ✅ | "Quellen" expander, `[n]` markers |
-| Show tool results | ✅ | Tables for benefits, next steps, contact points, deadline path |
+| Show tool results | ✅ | Tables for benefits, next steps, contact points, deadline path, practices, travel times, slots |
 | Progress display | ✅ | Live graph steps in `st.status` (NDJSON stream) |
 
 ### Optional tasks
@@ -177,6 +177,7 @@ source list shows it as "Stand". Chroma serves new chunks at once; the API needs
 | Benefit history (Story 1) | „Welche Leistungen hatte ich letztes Jahr?“ · „Zeig mir meine Arztbesuche seit März.“ |
 | Notice and objection (Story 5) | Select a notice in the sidebar, then „Bitte erkläre mir meinen Bescheid.“ · „Ich möchte Widerspruch einlegen.“ |
 | Care guide (Story 6) | „Meine Mutter kommt allein nicht mehr zurecht. Was kann ich tun?“ · „Ja, bitte Rückruf.“ |
+| Appointment booking (Hamburg) | „Ich brauche einen Orthopäden in Hamburg.“ · „Wie komme ich dahin?“ · „Buch den ersten Termin.“ · „Storniere meinen Termin.“ |
 | Master data (Story 7) | „Ich bin umgezogen. Meine neue Adresse ist Rosenweg 8, 04109 Leipzig.“ · „Welche Stammdaten sind gespeichert?“ |
 
 | Profile | Name | Scenario |
@@ -188,6 +189,9 @@ source list shows it as "Stand". Chroma serves new chunks at once; the API needs
 | P005 | Erika Muster | Cares for her mother P006 (Leipzig, no car) |
 | P006 | Hildegard Muster | 85 years, care level 2 |
 | P007 | Peter Beispielhaft | Notice N004 (rehab partly refused) |
+| P101 | Hamburg, Eimsbüttel | Works in HafenCity; master data says car, but sold it (learns "no car") |
+| P102 | Hamburg, Wandsbek | Car; earlier contacts GP and orthopaedist; prefers mornings |
+| P103 | Hamburg, Altona | Works in Ottensen; no car; prefers English |
 
 P008–P050 are generated (fixed seed): households, home and work addresses, 0–30 benefits each.
 The Kafka talk (8 or 16 minutes) and demos of all use cases:
@@ -258,12 +262,66 @@ Why k = 5, top 6, RRF constant 60, threshold 0.45 and query translation for both
 | `get_insured_profile` | Current master data of the signed-in person | – |
 | `validate_master_data_change` | Check a change with fixed rules | – |
 | `update_master_data` | Save a change together with its history | **yes – confirmed** |
+| `get_profile_context` | Start locations, car, stored profile facts, known practices | – |
+| `search_practices` | Up to 5 fictional practices in Hamburg by specialty, known ones first | – |
+| `calculate_travel_options` | Real travel times per mode to up to 5 practices | **external transfer – confirmed** |
+| `search_appointments` | Free slots (max 3 per practice, next 14 days, Mon–Fri 08–18) | – |
+| `book_appointment` | Book a slot | **yes – confirmed** |
+| `cancel_appointment` | Cancel one of the person's own bookings | **yes – confirmed** |
+| `save_profile_fact` | Remember, change or forget one profile fact (also used by the care guide) | **yes – confirmed** |
 
 The person ID is never a tool argument; tools read it from the session. Invalid arguments get
 one correction round, a second invalid call aborts. Confirmed writes run in one transaction
 (`confirmed_write`): idempotency check, change and outbox events. A repeat changes nothing and
 is logged as `tool.execution.replayed`. A Kafka outage does not stop the write; if the outbox
 cannot be written, nothing is saved (`errors.write_failed`).
+
+## Appointment booking (Hamburg)
+
+A fifth use case: the assistant finds a fictional practice in Hamburg, compares real travel
+times, shows free slots and books or cancels an appointment. The logic lives in the
+framework-free package [`packages/appointments/`](packages/appointments/) (it imports nothing
+from the rest of the repo); the main repo binds its tools in
+`packages/agent_graphs/tools/appointments.py` and the flow in
+`packages/agent_graphs/subgraphs/appointment_booking.py`. The care guide shares the profile
+facts (for example "no car") and offers to save them.
+
+- **Practices and slots are fictional.** 20 invented practices on real Hamburg streets
+  (10 general practice, 2 each of orthopaedics, dermatology, ENT, ophthalmology, gynaecology).
+  Slots are generated deterministically: next 14 days, Mon–Fri, 08:00–17:30, `Europe/Berlin`.
+- **Four separate confirmations:** saving a profile fact, sending coordinates to external
+  routing services, booking, cancelling. Without a confirmation there is no write and no
+  external call.
+- **No estimates.** If a travel service fails, that mode shows "nicht berechenbar". If all fail,
+  the step aborts.
+- **Demo profiles P101–P103** (see [use cases](#use-cases-and-demo-profiles)); walkthrough in the
+  [demo script](docs/demo_script.md#appendix-appointment-booking--p101p102p103).
+
+### Data sources and licences
+
+| Data | Source | Licence |
+|---|---|---|
+| Street map, car, bike and foot routes | OpenStreetMap via the public OSRM demo server | ODbL (© OpenStreetMap contributors) |
+| Public transport (HVV) | HVV GTFS via [Transitous](https://transitous.org) (MOTIS) | dl-de/by-2.0 |
+
+The OSRM demo server and Transitous are public services without an SLA; use is limited to this
+training project (User-Agent `krankenkassen-prototyp/1.0 (training project)`, timeout 10 s,
+cache 1 h, at most 5 practices per request).
+
+### Privacy trade-off
+
+Routing needs coordinates, so every travel calculation sends data to third parties. Therefore:
+only after an explicit confirmation ("external transfer"); coordinates rounded to 3 decimals
+(about 100 m); no names, no address text, no person ID; start is a stored home or work location
+the person picks. A refusal means no travel times, not a guess. All data in the prototype is
+fictional; with real insured persons the routing would have to run on a self-hosted service.
+
+### Smoke test and upgrade
+
+- `make travel-smoke` sends one request per mode to the public Transitous and OSRM services
+  (needs internet).
+- The seed data does not backfill an existing database: after upgrading, run
+  `make reset-demo` (this recreates the demo data including P101–P103 and the practices).
 
 ## Tracing (LangSmith)
 

@@ -2,7 +2,8 @@
 
 The script for the talk. Stage directions are in English; what you **type** and **say** is in
 German. Background for questions: [`kafka/README.md`](kafka/README.md). Demos of the other use
-cases are in the [appendix](#appendix-the-other-use-cases).
+cases are in the [appendix](#appendix-the-other-use-cases); appointment booking (Hamburg) in the
+[appendix](#appendix-appointment-booking--p101p102p103).
 
 > **Kernaussage: „Die Datenbank kennt den aktuellen Stand. Kafka erzählt allen Diensten, was
 > passiert ist.“**
@@ -336,3 +337,79 @@ Optional: select **Sabine Vorlage (notice_missing_remedy)** and the notice **N00
 - Sidebar **Gespräch exportieren**: JSON, Markdown, CSV.
 - Sidebar costs: total tokens and USD for the session.
 - README: RAGAs results with and without query translation, model evaluation, limitations.
+
+## Appendix: appointment booking – P101/P102/P103
+
+Hamburg practices and slots are fictional. Prerequisite: `make reset-demo` after every upgrade
+(the seed data does not backfill an existing database), so that P101–P103 and the 20 practices
+exist. The travel step calls the public Transitous and OSRM services and needs internet
+(`make travel-smoke` checks them beforehand). There are four separate confirmations: fact,
+external transfer (travel), booking, cancellation. Without a confirmation nothing is saved and
+nothing is sent. Slot times differ from day to day; use the first slot in the table.
+
+### P101 learns "no car" in care, then books by public transport (5 min)
+
+1. Select **Lena Brandt (appointment_learns_no_car)**. Master data says "car", but she sold it.
+2. Type: `Ich frage für meine Mutter. Sie braucht Hilfe beim Waschen, hat keinen Pflegegrad und
+   lebt allein zu Hause. Ich habe kein Auto mehr.`
+   - Expected result: the care answer, the callback offer and a separate paragraph „Ich habe
+     noch etwas bemerkt: Sie haben kein Auto. Soll ich mir das für künftige Gespräche merken?“
+     Nothing is saved yet.
+3. Type: `Ja, bitte merken.`
+   - Expected confirmation (fact): „Soll ich mir merken: Sie haben kein Auto?“ Click
+     **Bestätigen** → „Gespeichert: Sie haben kein Auto.“ Event `profile.fact.saved`.
+4. Type: `Ich brauche einen Orthopäden in Hamburg.`
+   - Expected result: **Tool-Ergebnisse → Gefundene Praxen**: table with column „bekannt“ (all
+     „–“ for P101), distance from home. No travel time yet.
+5. Type: `Wie komme ich dahin?` → the assistant asks: Wohnung or Arbeit. Answer: `Von zu Hause.`
+   - Expected confirmation (external transfer): start (rounded coordinates) and location of
+     the practices, „ohne Namen und Adressen“. Click **Bestätigen**.
+   - Expected result: **Fahrzeiten**: per practice Verkehrsmittel, Minuten, Umstiege, Linien.
+     No row for **Auto**, because the fact beats the master data. A mode that failed shows
+     „nicht berechenbar“, never a number.
+6. Type: `Zeig mir freie Termine am Vormittag.` → **Freie Termine**: at most 3 per practice,
+   Mon–Fri, before 12:00, local time.
+7. Type: `Buch den ersten Termin mit Bus und Bahn.`
+   - Expected confirmation (booking): practice, time, start, mode and duration, „Name und
+     Versichertennummer (simuliert)“. Click **Bestätigen** → „Ihr Termin bei … ist gebucht“,
+     card **Terminbuchung** with „Gebucht“.
+8. Counter-check: click **Ablehnen** at step 5 or 7 in a second run → no travel call, no booking.
+
+### P102 uses a known orthopaedist by car, then cancels (4 min)
+
+1. Select **Jonas Petersen (appointment_known_practices)**: car, earlier contacts with a GP and
+   an orthopaedist, fact `preferred_time_of_day=morning`.
+2. Type: `Ich brauche einen Termin beim Orthopäden.`
+   - Expected result: **Gefundene Praxen** with the earlier orthopaedist first and „bekannt:
+     ja“.
+3. Type: `Wie lange brauche ich mit dem Auto?` → external-transfer confirmation, then
+   **Fahrzeiten** with the row **Auto**.
+4. Type: `Welche Termine sind frei?` → **Freie Termine**, mornings first because of the stored
+   fact.
+5. Type: `Buch den ersten.` → booking confirmation → click **Bestätigen** → „gebucht“.
+6. Type: `Storniere diesen Termin wieder.`
+   - Expected confirmation (cancellation): „Soll ich den Termin bei … am … absagen?“ Click
+     **Bestätigen** → „… ist abgesagt“, card **Terminstornierung** with „Storniert“.
+7. Optional: the tool is idempotent; a repeated confirmed booking of the same slot creates no
+   second booking (shown as „Bereits gebucht“).
+
+### P103 in English, then one line in German (4 min)
+
+1. Select **Emma Clarke (appointment_english)**: no car, fact `preferred_language=en`.
+2. Type: `I need a GP in Hamburg who speaks English.`
+   - Expected result: the answer is in English; **Gefundene Praxen** shows `de, en` in
+     „Sprachen“ for every row.
+3. Type: `How do I get there from home?` → confirmation text in English (external transfer),
+   click **Bestätigen** → travel table without a car row.
+4. Type: `Show me appointments next week in the afternoon, and book the first one.` → booking
+   confirmation in English → **Bestätigen**.
+5. Type: `Danke, bitte storniere den Termin wieder.`
+   - Expected result: the answer is in German (the language of the current input wins over the
+     stored fact), cancellation confirmation in German.
+
+### If something goes wrong
+
+- No practices or no P101–P103 in the profile list → `make reset-demo` was not run after the
+  upgrade.
+- All travel modes „nicht berechenbar“ → the step aborts with „Die Reisezeit kann ich gerade
+  nicht berechnen.“; offer a search without travel time. Check `make travel-smoke`.
